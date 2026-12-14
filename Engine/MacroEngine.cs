@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using VisionFlow.Actions;
 using VisionFlow.Capture;
 using VisionFlow.Vision;
 
@@ -36,7 +37,7 @@ internal sealed class MacroEngine : IAsyncDisposable
         {
             Id = id;
             Clock = new(gate, Stop.Token);
-            Context = new(plan, gate, Clock, Stop.Token);
+            Context = new(plan, gate, Clock, Stop.Token) { RunId = id };
             Scheduler = new(plan, Context);
         }
     }
@@ -46,15 +47,29 @@ internal sealed class MacroEngine : IAsyncDisposable
         Func<PlannedAction, ExecutionContextState, Task> onAction)
     {
         ArgumentNullException.ThrowIfNull(onAction);
+        return Start(plan, onAction, true, null);
+    }
+
+    public Task<ExecutionResult> StartActionsAsync(ExecutionPlan plan, bool preview = true,
+        Action<ActionResult>? report = null) => Start(plan, null, preview, report);
+
+    private Task<ExecutionResult> Start(ExecutionPlan plan,
+        Func<PlannedAction, ExecutionContextState, Task>? callback, bool preview, Action<ActionResult>? report)
+    {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(shutdown != null, this);
             if (current != null) throw new InvalidOperationException("이전 실행이 종료되지 않았습니다.");
             var snapshot = plan.Snapshot();
             var run = new Run(++nextId, snapshot, gate);
+            run.Context.RequestPause = () =>
+            {
+                lock (gate)
+                    if (current == run) _ = PauseAsync();
+            };
             current = run;
             state = EngineState.Starting;
-            return run.Completion = Task.Run(() => RunAsync(run, snapshot, onAction));
+            return run.Completion = Task.Run(() => RunAsync(run, snapshot, callback, preview, report));
         }
     }
 
@@ -156,7 +171,7 @@ internal sealed class MacroEngine : IAsyncDisposable
     }
 
     private async Task<ExecutionResult> RunAsync(Run run, ExecutionPlan plan,
-        Func<PlannedAction, ExecutionContextState, Task> onAction)
+        Func<PlannedAction, ExecutionContextState, Task>? onAction, bool preview, Action<ActionResult>? report)
     {
         var stop = run.Stop.Token;
         WindowCaptureSession? session = null;
@@ -181,7 +196,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                 state = EngineState.Running;
             }
             using var matcher = new ImageMatcher();
-            var reason = await LoopAsync(run, plan, matcher, session, onAction).ConfigureAwait(false);
+            var reason = await LoopAsync(run, plan, matcher, session, onAction, preview, report).ConfigureAwait(false);
             RequestStop(run, reason);
         }
         catch (OperationCanceledException ex) when (stop.IsCancellationRequested && ex.CancellationToken == stop) { }
@@ -218,7 +233,8 @@ internal sealed class MacroEngine : IAsyncDisposable
     }
 
     private async Task<EndReason> LoopAsync(Run run, ExecutionPlan plan, ImageMatcher matcher,
-        WindowCaptureSession session, Func<PlannedAction, ExecutionContextState, Task> onAction)
+        WindowCaptureSession session, Func<PlannedAction, ExecutionContextState, Task>? onAction,
+        bool preview, Action<ActionResult>? report)
     {
         var clock = run.Clock;
         var scheduler = run.Scheduler;
@@ -245,7 +261,8 @@ internal sealed class MacroEngine : IAsyncDisposable
             }
 
             PlannedAction? action = null;
-            using (var frame = result.Frame)
+            int nextCursor = 0;
+            using var frame = result.Frame;
             {
                 stop.ThrowIfCancellationRequested();
                 if (slice.IsCancellationRequested) continue;
@@ -295,7 +312,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                         bool allowed = scheduler.Inspected(cursor, clock.Now);
                         if (allowed && (match.Status == MatchStatus.Matched || image.OnMiss))
                         {
-                            action = new(run.Id, image.Id, match);
+                            action = new(run.Id, image.Id, match, frame!.Coordinates);
                             break;
                         }
                         cursor++;
@@ -315,13 +332,32 @@ internal sealed class MacroEngine : IAsyncDisposable
                     run.Actions++;
                 }
                 stop.ThrowIfCancellationRequested();
-                try { await onAction(scheduled, run.Context).ConfigureAwait(false); }
+                try
+                {
+                    if (onAction != null)
+                    {
+                        frame!.Dispose();
+                        await onAction(scheduled, run.Context).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        using var target = new ActionTarget(plan, scheduled, run.Context, session, matcher, frame!);
+                        var executor = new ActionExecutor(target, scheduled, preview, report);
+                        var control = await executor.ExecuteAsync().ConfigureAwait(false);
+                        if (control?.Command == Control.Stop) return EndReason.Stopped;
+                        if (control?.Command == Control.Jump)
+                        {
+                            nextCursor = Enumerable.Range(0, plan.Images.Count)
+                                .First(i => plan.Images[i].Id == control.Destination);
+                        }
+                    }
+                }
                 finally { run.LastWork = run.Wall.Elapsed; }
                 stop.ThrowIfCancellationRequested();
             }
             else if (cursor < plan.Images.Count) continue;
 
-            cursor = 0;
+            cursor = nextCursor;
             run.Cycles++;
             if (scheduler.Next(0) == null) return EndReason.NoEnabledImages;
             if (run.Cycles == plan.CycleLimit) return EndReason.Completed;

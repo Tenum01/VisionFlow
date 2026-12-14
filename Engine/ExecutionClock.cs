@@ -10,6 +10,8 @@ internal sealed class ExecutionClock(object gate, CancellationToken stop) : IDis
     private TaskCompletionSource? release;
     private TaskCompletionSource? acknowledged;
 
+    internal Action? OnHold { get; set; }
+    internal Func<Task>? OnResume { get; set; }
     public TimeSpan Now { get { lock (gate) return active.Elapsed; } }
     public CancellationToken Interval { get { lock (gate) return interval.Token; } }
 
@@ -53,12 +55,16 @@ internal sealed class ExecutionClock(object gate, CancellationToken stop) : IDis
             {
                 stop.ThrowIfCancellationRequested();
                 held = release?.Task;
-                if (held != null) acknowledged!.TrySetResult();
                 slice = interval.Token;
             }
             if (held != null)
             {
+                OnHold?.Invoke();
+                lock (gate)
+                    if (held == release?.Task) acknowledged!.TrySetResult();
                 await held.WaitAsync(stop).ConfigureAwait(false);
+                stop.ThrowIfCancellationRequested();
+                if (OnResume != null) await OnResume().ConfigureAwait(false);
                 continue;
             }
             var remaining = until - Now;

@@ -18,6 +18,13 @@ internal sealed class ExecutionContextState
         groups = plan.Groups.ToDictionary(g => g.Id, g => g.Enabled);
     }
 
+    internal long RunId { get; init; }
+    internal Action RequestPause { get; set; } = null!;
+    internal CancellationToken Interval => clock.Interval;
+    internal TimeSpan Elapsed => clock.Now;
+    internal Func<Task>? OnResume { set => clock.OnResume = value; }
+    internal Action? OnHold { set => clock.OnHold = value; }
+
     public CancellationToken Stop { get; }
     public Task WaitAsync(TimeSpan delay) => clock.WaitAsync(delay);
     public bool ImageEnabled(Guid id) { lock (gate) return imageOverrides.GetValueOrDefault(id, images[id]); }
