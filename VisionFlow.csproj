@@ -10,4 +10,9 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp5" Version="5.1.0.20261213" />
+    <PackageReference Include="OpenCvSharp5.runtime.win" Version="5.1.0.20261213" />
+  </ItemGroup>
+
 </Project>
