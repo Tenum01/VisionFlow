@@ -46,6 +46,7 @@ internal sealed class MainViewModel : ViewModelBase
     public bool HasImage => Selected?.Image != null;
     public bool CanEditImage => CanEdit && HasImage;
     public bool CanConfigure => CanEdit && HasSelection;
+    public string AppTitle { get; } = $"VisionFlow v{typeof(MainViewModel).Assembly.GetName().Version!.ToString(3)}";
     public string Heading => Selected?.Group != null ? "그룹 설정" : "이미지 설정";
     private string FolderName => Session == null ? "새 작업" : new DirectoryInfo(Session.Assets.Root).Name;
     public string ProjectName => FolderName + (dirty ? "  •" : "");
