@@ -47,7 +47,8 @@ internal sealed class MainViewModel : ViewModelBase
     public bool CanEditImage => CanEdit && HasImage;
     public bool CanConfigure => CanEdit && HasSelection;
     public string Heading => Selected?.Group != null ? "그룹 설정" : "이미지 설정";
-    public string ProjectName => (Session?.Project.Name ?? "새 작업") + (dirty ? "  •" : "");
+    private string FolderName => Session == null ? "새 작업" : new DirectoryInfo(Session.Assets.Root).Name;
+    public string ProjectName => FolderName + (dirty ? "  •" : "");
     public string TargetName => Target?.Title ?? (Session?.Project.Target == null ? "창 선택" : "창 다시 선택");
     public string Status => status;
     public System.Windows.Media.Brush Indicator => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource(
@@ -177,7 +178,7 @@ internal sealed class MainViewModel : ViewModelBase
         foreach (var group in groups.Values.OrderBy(g => g.Group!.ListIndex ?? int.MaxValue))
             if (!roots.Contains(group)) roots.Insert(Math.Min(group.Group!.ListIndex ?? roots.Count, roots.Count), group);
         Rebuild(null);
-        Log(data.MissingFiles.Length == 0 ? $"{Project.Name} 작업을 열었습니다." :
+        Log(data.MissingFiles.Length == 0 ? $"{FolderName} 작업을 열었습니다." :
             $"누락된 파일 {data.MissingFiles.Length}개 · 실행할 수 없습니다. {string.Join(", ", data.MissingFiles)}");
     }
 

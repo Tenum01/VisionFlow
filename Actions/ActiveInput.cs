@@ -33,11 +33,6 @@ internal static class ActiveInput
                 throw new InvalidOperationException("입력 위치에 다른 창이 있습니다.");
             switch (e.Kind)
             {
-                case SignalKind.Move:
-                    target.Check();
-                    if (!SetCursorPos(screen.X, screen.Y))
-                        throw new Win32Exception(Marshal.GetLastWin32Error(), "커서 이동 실패");
-                    return;
                 case SignalKind.Button:
                     input.MouseFlags = (MouseButton)e.Code switch
                     {
@@ -53,14 +48,21 @@ internal static class ActiveInput
             }
             if (!cleanup && !e.Up)
             {
-                target.Check();
-                if (!GetCursorPos(out var cursor)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                if (cursor != screen && !SetCursorPos(screen.X, screen.Y))
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), "커서 이동 실패");
+                // Include the intended position in the same event as the button down or wheel.
+                input.MouseFlags |= 0xC001; // MOVE | VIRTUALDESK | ABSOLUTE
+                input.X = Absolute(screen.X, 76, 78);
+                input.Y = Absolute(screen.Y, 77, 79);
             }
         }
         target.Check(cleanup);
         if (SendInput(1, in input, Marshal.SizeOf<Input>()) != 1)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "활성 입력 전송 실패");
+    }
+
+    private static int Absolute(int value, int origin, int extent)
+    {
+        int offset = value - GetSystemMetrics(origin), size = GetSystemMetrics(extent);
+        if (offset < 0 || offset >= size) throw new ArgumentOutOfRangeException(nameof(value));
+        return (int)((offset + .5) * 65536 / size);
     }
 }
