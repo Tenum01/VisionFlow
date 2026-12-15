@@ -50,6 +50,32 @@ internal static class SettingsStore
         finally { File.Delete(temp); }
     }
 
+    internal static string[] DiscardImports(ProjectAssets assets)
+    {
+        lock (Gate)
+        {
+            if (assets.Imported.Count == 0) return [];
+            var warnings = new List<string>();
+            // Only files created by this session are candidates. Never sweep the project directories.
+            var remaining = new HashSet<string>(assets.Imported, StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (bool backup in new[] { false, true })
+                    if (Read(assets.Document(backup)) is { } bytes)
+                        remaining.ExceptWith(ProjectAssets.References(SettingsJson.Deserialize<ProjectSettings>(bytes)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                or System.Text.Json.JsonException)
+            {
+                return [$"설정 참조를 확인할 수 없어 미저장 파일을 보존했습니다. {ex.Message}"];
+            }
+
+            foreach (var name in remaining)
+                DeleteAsset(assets, name, false, warnings);
+            return warnings.ToArray();
+        }
+    }
+
     internal static string[] SaveProject(ProjectAssets assets, byte[]? expected, byte[] next)
     {
         lock (Gate)
@@ -117,23 +143,23 @@ internal static class SettingsStore
 
             // Commit has completed. Never report a cleanup failure as a failed save.
             assets.Imported.Clear();
-            foreach (string name in removed) Delete(name, false);
-            foreach (string name in previousPaths.Except(backupPaths.Except(keep))) Delete(name, true);
+            foreach (string name in removed) DeleteAsset(assets, name, false, warnings);
+            foreach (string name in previousPaths.Except(backupPaths.Except(keep))) DeleteAsset(assets, name, true, warnings);
             return warnings.ToArray();
+        }
+    }
 
-            void Delete(string name, bool inBackup)
-            {
-                try
-                {
-                    string file = assets.ResolvePath(name, inBackup);
-                    if (File.Exists(file)) File.Delete(file);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-                {
-                    warnings.Add($"{name}: {ex.Message}");
-                    if (!inBackup) assets.Imported.Add(name);
-                }
-            }
+    private static void DeleteAsset(ProjectAssets assets, string name, bool inBackup, List<string> warnings)
+    {
+        try
+        {
+            File.Delete(assets.ResolvePath(name, inBackup));
+            if (!inBackup) assets.Imported.Remove(name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            warnings.Add($"{name}: {ex.Message}");
+            if (!inBackup) assets.Imported.Add(name);
         }
     }
 }

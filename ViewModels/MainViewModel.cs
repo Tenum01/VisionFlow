@@ -157,6 +157,7 @@ internal sealed class MainViewModel : ViewModelBase
             }
             return (map, session.MissingFiles);
         });
+        var previous = Session;
         Session = session;
         Target = session.Target;
         dirty = unsaved;
@@ -180,6 +181,13 @@ internal sealed class MainViewModel : ViewModelBase
         Rebuild(null);
         Log(data.MissingFiles.Length == 0 ? $"{FolderName} 작업을 열었습니다." :
             $"누락된 파일 {data.MissingFiles.Length}개 · 실행할 수 없습니다. {string.Join(", ", data.MissingFiles)}");
+        if (previous != null && previous != session) await DiscardImportsAsync(previous);
+    }
+
+    private async Task DiscardImportsAsync(ProjectSession session)
+    {
+        foreach (string warning in await session.DiscardImportsAsync())
+            Log($"미저장 파일 정리 경고 · {warning}");
     }
 
     private static BitmapImage Picture(string file)
@@ -519,5 +527,9 @@ internal sealed class MainViewModel : ViewModelBase
         if (completion != null) await completion;
     }
 
-    public ValueTask DisposeAsync() => engine.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await engine.DisposeAsync();
+        if (Session != null) await DiscardImportsAsync(Session);
+    }
 }

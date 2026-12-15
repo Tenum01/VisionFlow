@@ -64,6 +64,8 @@ internal sealed class ProjectSession
         return new ProjectSession(assets, project, current) { Target = project.Target?.FindUnique() };
     });
 
+    public Task<string[]> DiscardImportsAsync() => Task.Run(() => SettingsStore.DiscardImports(Assets));
+
     public async Task<string[]> SaveAsync()
     {
         if (Interlocked.Exchange(ref saving, 1) != 0) throw new InvalidOperationException("저장 중입니다.");

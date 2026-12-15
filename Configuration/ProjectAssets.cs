@@ -83,8 +83,9 @@ internal sealed class ProjectAssets(string folder)
     {
         var file = ResolvePath(name);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write)) stream.Write(data);
+        using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write);
         Imported.Add(name);
+        stream.Write(data);
         return name;
     }
 
