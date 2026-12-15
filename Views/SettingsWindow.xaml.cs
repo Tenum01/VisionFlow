@@ -30,6 +30,14 @@ public partial class SettingsWindow : Window
         Closing += (_, e) => e.Cancel = saving;
     }
 
+    internal void RefreshKeys(HotkeySettings keys)
+    {
+        if (saving || Result.Hotkeys == keys) return;
+        Result = Result with { Hotkeys = keys };
+        DataContext = new SettingsViewModel(keys);
+        Error.Text = "다른 창에서 변경한 공통 단축키를 적용했습니다.";
+    }
+
     internal void CaptureExisting(string name)
     {
         if (Keyboard.FocusedElement is TextBox { Tag: string field })

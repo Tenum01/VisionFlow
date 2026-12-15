@@ -17,18 +17,34 @@ internal static class SettingsStore
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    public static Task<AppSettings> LoadAsync(string? path = null) => Task.Run(() =>
-        Read(path ?? AppPath) is { } bytes ? SettingsJson.Deserialize<AppSettings>(bytes) : new AppSettings(1));
-
-    public static Task SaveAsync(AppSettings settings, string? path = null) => Task.Run(() =>
+    private static T WithSettingsLock<T>(Func<T> operation)
     {
-        lock (Gate)
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        using var mutex = new Mutex(false, @"Local\VisionFlow.Settings." + identity.User!.Value);
+        try { mutex.WaitOne(); }
+        catch (AbandonedMutexException) { /* Revalidate the file under the acquired lock. */ }
+        try { return operation(); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    public static Task<AppSettings> LoadAsync(string? path = null) => Task.Run(() => WithSettingsLock(() =>
+        Read(path ?? AppPath) is { } bytes ? SettingsJson.Deserialize<AppSettings>(bytes) : new AppSettings(1)));
+
+    public static Task SaveAsync(AppSettings settings, string? path = null, HotkeySettings? expectedKeys = null) =>
+        Task.Run(() => WithSettingsLock(() =>
         {
             string file = path ?? AppPath;
-            if (Read(file) is { } previous) SettingsJson.Deserialize<AppSettings>(previous);
+            if (Read(file) is { } previous)
+            {
+                var current = SettingsJson.Deserialize<AppSettings>(previous);
+                if (expectedKeys == null || expectedKeys == settings.Hotkeys)
+                    settings = settings with { Hotkeys = current.Hotkeys };
+                else if (expectedKeys != current.Hotkeys && settings.Hotkeys != current.Hotkeys)
+                    throw new InvalidOperationException("다른 창에서 단축키가 변경되었습니다. 다시 확인해 주세요.");
+            }
             Write<AppSettings>(file, SettingsJson.Serialize(settings));
-        }
-    });
+            return true;
+        }));
 
     private static void Write<T>(string file, byte[] bytes) where T : class
     {

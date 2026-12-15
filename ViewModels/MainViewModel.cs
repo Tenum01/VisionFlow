@@ -33,7 +33,7 @@ internal sealed class MainViewModel : ViewModelBase
     private string last = "작업을 열거나 새 작업을 만들어 주세요.";
     private string time = "";
     private HotkeySettings keys = new AppSettings(1).Hotkeys;
-    private bool registered;
+    private int registered;
 
     public ProjectSession? Session { get; private set; }
     public WindowTarget? Target { get; private set; }
@@ -75,11 +75,12 @@ internal sealed class MainViewModel : ViewModelBase
     public string StopText => Caption("중지", keys.Stop);
     private string Caption(string name, Hotkey key)
     {
-        if (!registered) return name;
+        int bit = key == keys.Start ? 1 : key == keys.Pause ? 2 : 4;
+        if ((registered & bit) == 0) return name;
         var shortcut = SettingsViewModel.Label(key);
         return shortcut.Length <= 5 ? $"{name}  {shortcut}" : $"{name}\n{shortcut}";
     }
-    public void Shortcuts(HotkeySettings value, bool active)
+    public void Shortcuts(HotkeySettings value, int active)
     {
         keys = value;
         registered = active;
@@ -367,18 +368,26 @@ internal sealed class MainViewModel : ViewModelBase
     public Task StartAsync(ActionDefinition? test = null)
     {
         if (!Allowed("Start")) return Task.CompletedTask;
+        var foreground = Project.Execution.InputMode == Actions.InputMode.Foreground
+            ? Hotkeys.InstanceCoordinator.TryForeground() : null;
+        if (Project.Execution.InputMode == Actions.InputMode.Foreground && foreground == null)
+        {
+            Log("다른 VisionFlow 창에서 활성 입력을 사용 중입니다. 해당 작업을 중지한 후 다시 시작하세요.");
+            return Task.CompletedTask;
+        }
         var row = Selected;
         preparing = true;
         stopRequested = false;
         status = "시작 준비 중";
         Changed();
         Log(test == null ? "실행을 준비합니다." : "실제 테스트를 시작합니다.");
-        running = RunAsync(row, test);
+        running = RunAsync(row, test, foreground);
         return running;
     }
 
-    private async Task RunAsync(ImageItemViewModel? row, ActionDefinition? test)
+    private async Task RunAsync(ImageItemViewModel? row, ActionDefinition? test, EventWaitHandle? foreground)
     {
+        using var lease = foreground;
         await Task.Yield();
         ExecutionPlan? plan = null;
         try

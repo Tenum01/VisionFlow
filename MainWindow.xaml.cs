@@ -28,7 +28,9 @@ public partial class MainWindow : Window
     private readonly string preferencesPath;
     private AppSettings preferences = new(1);
     private GlobalHotkey? hotkeys;
-    private bool initialized, closeReady, allowSave, registered;
+    private InstanceCoordinator? instances;
+    private int revision;
+    private bool initialized, closeReady, allowSave;
     private Point dragStart;
     private object? dragItem;
     private ListBox? dragList;
@@ -78,17 +80,50 @@ public partial class MainWindow : Window
                 if (desktop.Contains(new Rect(x, y, 120, 38))) { Left = x; Top = y; }
             }
             if (size.LogHeight != null) vm.ToggleLog.Execute(null);
-            hotkeys = new GlobalHotkey(new WindowInteropHelper(this).Handle, OnHotkey);
-            try { Register(preferences.Hotkeys); }
-            catch (Exception ex) { Alert(ex); }
+            var handle = new WindowInteropHelper(this).Handle;
+            instances = new InstanceCoordinator(handle, preferencesPath, OnHotkey, () =>
+            {
+                hotkeys = new GlobalHotkey(handle, name => instances!.Send(name));
+                Register();
+            });
+            vm.PropertyChanged += InstanceStateChanged;
+            UpdateInstance();
             if (await ProjectSession.OpenLastAsync(preferences) is { } project) await Attach(project);
         }
         catch (Exception ex) { Alert(ex); }
         finally { vm.Busy = false; timer.Start(); }
     }
 
-    private void OnHotkey(string name)
+    private async void OnHotkey(string name)
     {
+        if (instances == null) return;
+        if (name == "Status")
+        {
+            vm.Shortcuts(preferences.Hotkeys, instances.Available);
+            if (!instances.Leader && instances.Available != 7)
+                vm.Log("일부 공통 단축키가 등록되지 않았습니다. 환경설정에서 충돌하는 키를 변경하세요.");
+            return;
+        }
+        if (name == "Settings")
+        {
+            int current = ++revision;
+            try
+            {
+                var saved = await SettingsStore.LoadAsync(preferencesPath);
+                if (instances == null || current != revision) return;
+                preferences = preferences with { Hotkeys = saved.Hotkeys };
+                settingsEditor?.RefreshKeys(saved.Hotkeys);
+                if (instances.Leader) Register();
+                vm.Shortcuts(saved.Hotkeys, instances.Available);
+            }
+            catch (Exception ex) { vm.Log($"공통 단축키 갱신 실패 · {ex.Message}"); }
+            return;
+        }
+        if (name == "Resume" || name == "Pause" && settingsEditor == null && actionEditor == null)
+        {
+            if (vm.Paused != (name == "Resume")) return;
+            name = "Pause";
+        }
         if (actionEditor != null)
         {
             actionEditor.CaptureShortcut(name switch
@@ -101,33 +136,23 @@ public partial class MainWindow : Window
         if (vm.Allowed(name) && (name == "Stop" || IsEnabled && !vm.Modal)) Execute(name);
     }
 
-    private void Register(HotkeySettings keys)
+    private void Register()
     {
-        if (hotkeys == null) throw new InvalidOperationException("창을 다시 열어 주세요.");
-        hotkeys.Apply(keys);
-        registered = true;
-        vm.Shortcuts(keys, true);
+        var errors = new List<string>();
+        int mask = hotkeys!.Apply(preferences.Hotkeys, errors.Add);
+        instances!.Publish(mask);
+        vm.Shortcuts(preferences.Hotkeys, mask);
+        foreach (var error in errors) vm.Log(error);
     }
 
     private void Settings()
     {
         settingsEditor = new SettingsWindow(preferences, vm.Session?.Project.Execution, async next =>
         {
-            bool wasRegistered = registered;
-            Register(next.Hotkeys);
-            try { await SettingsStore.SaveAsync(next, preferencesPath); }
-            catch
-            {
-                if (wasRegistered) Register(preferences.Hotkeys);
-                else
-                {
-                    hotkeys!.Dispose();
-                    hotkeys = new GlobalHotkey(new WindowInteropHelper(this).Handle, OnHotkey);
-                    vm.Shortcuts(preferences.Hotkeys, registered = false);
-                }
-                throw;
-            }
+            await SettingsStore.SaveAsync(next, preferencesPath, settingsEditor!.Result.Hotkeys);
+            instances?.Send("Settings");
         }) { Owner = this };
+        UpdateInstance();
         try
         {
             if (settingsEditor.ShowDialog() != true) return;
@@ -137,7 +162,7 @@ public partial class MainWindow : Window
                 vm.SetExecution(vm.Project.Execution with { CycleLimit = settingsEditor.Limit });
             vm.Log("환경설정을 적용했습니다.");
         }
-        finally { settingsEditor = null; }
+        finally { settingsEditor = null; UpdateInstance(); }
     }
 
     internal void ApplyTheme(Theme theme)
@@ -149,7 +174,19 @@ public partial class MainWindow : Window
         Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary { Source = new Uri(source, UriKind.Relative) };
     }
 
-    private void Tick(object? sender, EventArgs e) => vm.Tick();
+    private void InstanceStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)) UpdateInstance();
+    }
+
+    private void UpdateInstance() => instances?.Tick(vm.Allowed("Pause") && !vm.Paused,
+        settingsEditor != null || actionEditor != null);
+
+    private void Tick(object? sender, EventArgs e)
+    {
+        vm.Tick();
+        UpdateInstance();
+    }
 
     private void Alert(Exception error)
     {
@@ -264,7 +301,10 @@ public partial class MainWindow : Window
         highlight?.Close();
         timer.Stop();
         timer.Tick -= Tick;
+        vm.PropertyChanged -= InstanceStateChanged;
         hotkeys?.Dispose();
+        instances?.Dispose();
+        instances = null;
         Loaded -= Load;
         Closing -= Finish;
         Closed -= Cleanup;
@@ -453,8 +493,9 @@ public partial class MainWindow : Window
         {
             var dialog = new ActionEditorWindow(vm, name == "Edit" ? steps[index] : null) { Owner = this };
             actionEditor = dialog;
+            UpdateInstance();
             try { if (dialog.ShowDialog() != true) return; }
-            finally { actionEditor = null; }
+            finally { actionEditor = null; UpdateInstance(); }
             if (dialog.AddingBranch)
             {
                 row.Failure = true;

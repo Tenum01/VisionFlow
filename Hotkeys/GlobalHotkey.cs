@@ -26,29 +26,33 @@ internal sealed class GlobalHotkey : IDisposable
         source.AddHook(Receive);
     }
 
-    // Keep the old bindings until every new chord is acquired, including swaps.
-    public void Apply(HotkeySettings settings)
+    public int Apply(HotkeySettings settings, Action<string> report)
     {
         Hotkey[] keys = [settings.Start, settings.Pause, settings.Stop];
+        string[] names = ["Start", "Pause", "Stop"];
         if (keys.Distinct().Count() != keys.Length) throw new ArgumentException("단축키가 중복되었습니다.");
-        var added = new List<Hotkey>();
-        foreach (var key in keys)
-        {
-            if (ids.ContainsKey(key)) continue;
-            int id = ++serial;
-            if (!RegisterHotKey(source.Handle, id, (uint)key.Modifiers | 0x4000, (uint)key.Key))
-            {
-                foreach (var entry in added) Remove(entry);
-                throw new InvalidOperationException($"{SettingsViewModel.Label(key)} 단축키를 등록하지 못했습니다. 다른 키를 선택해 주세요.");
-            }
-            ids.Add(key, id);
-            added.Add(key);
-        }
         foreach (var entry in ids.Keys.Except(keys).ToArray()) Remove(entry);
         actions.Clear();
-        actions.Add(ids[settings.Start], "Start");
-        actions.Add(ids[settings.Pause], "Pause");
-        actions.Add(ids[settings.Stop], "Stop");
+        int mask = 0;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var key = keys[i];
+            if (!ids.TryGetValue(key, out int id))
+            {
+                id = ++serial;
+                if (!RegisterHotKey(source.Handle, id, (uint)key.Modifiers | 0x4000, (uint)key.Key))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    var reason = error == 1409 ? "다른 프로그램에서 사용 중입니다." : $"Windows 오류 {error}";
+                    report($"{SettingsViewModel.Label(key)} 등록 실패 · {reason} 환경설정에서 단축키를 변경하세요.");
+                    continue;
+                }
+                ids.Add(key, id);
+            }
+            actions.Add(id, names[i]);
+            mask |= 1 << i;
+        }
+        return mask;
     }
 
     private nint Receive(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
