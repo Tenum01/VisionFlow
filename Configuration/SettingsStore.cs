@@ -1,0 +1,139 @@
+using System.IO;
+using VisionFlow.Vision;
+
+namespace VisionFlow.Configuration;
+
+internal static class SettingsStore
+{
+    private static readonly Lock Gate = new();
+    public static string AppPath => Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData), "VisionFlow", "settings.json");
+
+    internal static byte[]? Read(string file)
+    {
+        ProjectAssets.RejectLink(file);
+        try { return File.ReadAllBytes(file); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    public static Task<AppSettings> LoadAsync(string? path = null) => Task.Run(() =>
+        Read(path ?? AppPath) is { } bytes ? SettingsJson.Deserialize<AppSettings>(bytes) : new AppSettings(1));
+
+    public static Task SaveAsync(AppSettings settings, string? path = null) => Task.Run(() =>
+    {
+        lock (Gate)
+        {
+            string file = path ?? AppPath;
+            if (Read(file) is { } previous) SettingsJson.Deserialize<AppSettings>(previous);
+            Write<AppSettings>(file, SettingsJson.Serialize(settings));
+        }
+    });
+
+    private static void Write<T>(string file, byte[] bytes) where T : class
+    {
+        var folder = Path.GetDirectoryName(file)!;
+        Directory.CreateDirectory(folder);
+        string temp = Path.Combine(folder, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                output.Write(bytes);
+                output.Flush(true);
+            }
+            var written = File.ReadAllBytes(temp);
+            if (!written.AsSpan().SequenceEqual(bytes)) throw new IOException("설정 기록 검증 실패");
+            SettingsJson.Deserialize<T>(written);
+            File.Move(temp, file, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    internal static string[] SaveProject(ProjectAssets assets, byte[]? expected, byte[] next)
+    {
+        lock (Gate)
+        {
+            var live = assets.Document();
+            var backup = assets.Document(true);
+            var current = Read(live);
+            if ((current == null) != (expected == null) || !current.AsSpan().SequenceEqual(expected))
+                throw new IOException("프로젝트가 외부에서 변경되었습니다. 다시 열어 주세요.");
+            var project = SettingsJson.Deserialize<ProjectSettings>(next);
+            var keep = ProjectAssets.References(project);
+            if (assets.Missing(project).Length != 0) throw new InvalidDataException("누락된 파일을 확인하세요.");
+            foreach (var path in project.Images.Select(i => i.Path).Distinct())
+            {
+                using var check = ImageTemplate.Load(assets.ResolvePath(path));
+            }
+
+            var prior = current == null ? null : SettingsJson.Deserialize<ProjectSettings>(current);
+            var old = Read(backup);
+            var previous = old == null ? null : SettingsJson.Deserialize<ProjectSettings>(old);
+            var previousPaths = previous == null ? [] : ProjectAssets.References(previous);
+            var priorPaths = prior == null ? [] : ProjectAssets.References(prior);
+            // A damaged project with missing files must not displace a usable backup.
+            bool rotate = prior != null && assets.Missing(prior).Length == 0;
+            var backupPaths = rotate ? priorPaths : previousPaths;
+            var removed = priorPaths.Concat(assets.Imported).Except(keep).ToArray();
+            var warnings = new List<string>();
+            var staged = new List<string>();
+            bool backupChanged = false;
+            try
+            {
+                foreach (string name in backupPaths.Except(keep))
+                {
+                    bool exists = File.Exists(assets.ResolvePath(name, true));
+                    if (!rotate && !exists && !File.Exists(assets.ResolvePath(name)))
+                    {
+                        // An externally deleted shared file is already absent from both versions.
+                        warnings.Add($"백업에서도 파일이 누락되었습니다: {name}");
+                        continue;
+                    }
+                    if (!exists || rotate) assets.Copy(name, true);
+                    if (!exists) staged.Add(name);
+                }
+                if (rotate)
+                {
+                    Write<ProjectSettings>(backup, current!);
+                    backupChanged = true;
+                }
+                Write<ProjectSettings>(live, next);
+            }
+            catch (Exception saveError)
+            {
+                try
+                {
+                    if (backupChanged)
+                    {
+                        if (old == null) File.Delete(backup);
+                        else Write<ProjectSettings>(backup, old);
+                    }
+                    foreach (string name in staged) File.Delete(assets.ResolvePath(name, true));
+                }
+                catch (Exception recoveryError) { throw new AggregateException(saveError, recoveryError); }
+                throw;
+            }
+
+            // Commit has completed. Never report a cleanup failure as a failed save.
+            assets.Imported.Clear();
+            foreach (string name in removed) Delete(name, false);
+            foreach (string name in previousPaths.Except(backupPaths.Except(keep))) Delete(name, true);
+            return warnings.ToArray();
+
+            void Delete(string name, bool inBackup)
+            {
+                try
+                {
+                    string file = assets.ResolvePath(name, inBackup);
+                    if (File.Exists(file)) File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    warnings.Add($"{name}: {ex.Message}");
+                    if (!inBackup) assets.Imported.Add(name);
+                }
+            }
+        }
+    }
+}
