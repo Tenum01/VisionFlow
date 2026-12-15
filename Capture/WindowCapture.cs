@@ -76,18 +76,34 @@ internal sealed class WindowCaptureSession : IAsyncDisposable
     private long validSequence;
     public Task Completion { get; }
 
-    private WindowCaptureSession(IDirect3DDevice device, WindowTarget target, bool foregroundOnly)
+    private WindowCaptureSession(IDirect3DDevice device, WindowTarget target, bool foregroundOnly, bool borderless)
     {
         this.target = target;
         this.foregroundOnly = foregroundOnly;
-        Completion = Task.Run(() => RunAsync(device));
+        Completion = Task.Run(() => RunAsync(device, borderless));
     }
 
     internal static async Task<WindowCaptureSession> OpenAsync(IDirect3DDevice device, WindowTarget target,
         bool foregroundOnly, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var capture = new WindowCaptureSession(device, target, foregroundOnly);
+        bool borderless = false;
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))
+        {
+            try
+            {
+                var access = await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless)
+                    .AsTask(cancellationToken).ConfigureAwait(false);
+                borderless = access == Windows.Security.Authorization.AppCapabilityAccess.AppCapabilityAccessStatus.Allowed;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Policy may deny borderless access without denying window capture.
+                Debug.WriteLine("Borderless capture access denied. Keeping the system border.");
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var capture = new WindowCaptureSession(device, target, foregroundOnly, borderless);
         try
         {
             await capture.started.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -169,7 +185,7 @@ internal sealed class WindowCaptureSession : IAsyncDisposable
 
     public ValueTask DisposeAsync() => new(StopAsync());
 
-    private async Task RunAsync(IDirect3DDevice device)
+    private async Task RunAsync(IDirect3DDevice device, bool borderless)
     {
         try
         {
@@ -181,6 +197,8 @@ internal sealed class WindowCaptureSession : IAsyncDisposable
             using var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, Format, 2, size);
             using var session = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false;
+            if (borderless && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))
+                session.IsBorderRequired = false;
             item.Closed += OnTargetClosed;
             pool.FrameArrived += OnFrameArrived;
             try
