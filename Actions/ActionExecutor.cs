@@ -37,7 +37,16 @@ internal sealed class ActionExecutor
         context.OnHold = input.Suspend;
         context.OnResume = () => input.NeedsRestore ? ReadyAsync() : Task.CompletedTask;
         Exception? original = null;
-        try { return await SequenceAsync(actions ?? [], 0); }
+        try
+        {
+            if (!preview && actions is { Length: > 0 }) await target.EnsureFocusAsync();
+            return await SequenceAsync(actions ?? []);
+        }
+        catch (InputInterruptedException interrupted)
+        {
+            Trace(interrupted.Message, Delivery.Cancelled);
+            return null;
+        }
         catch (Exception error)
         {
             original = error;
@@ -55,11 +64,13 @@ internal sealed class ActionExecutor
 
     private async Task ReadyAsync()
     {
+        if (input.HasHeld && target.Active && !target.Window.IsForeground)
+            throw new InputInterruptedException("포커스 변경");
         await target.ReadyAsync(true);
         input.Restore();
     }
 
-    private async Task<ControlStep?> SequenceAsync(ActionDefinition[] actions, int index)
+    private async Task<ControlStep?> SequenceAsync(ActionDefinition[] actions)
     {
         foreach (var step in actions)
         {
@@ -105,26 +116,11 @@ internal sealed class ActionExecutor
                     context.RequestPause();
                     await target.ReadyAsync();
                     break;
-                case BranchStep branch:
-                    var selected = await ActionFlow.TestAsync(target, branch, index) ? branch.Yes : branch.No;
-                    if (await SequenceAsync(selected, index) is { } next) return next;
-                    break;
-                case RepeatStep repeat:
-                    if (repeat.Count < 0 || repeat.Body.Length == 0) throw new ArgumentException("반복 설정 오류");
-                    for (int i = 0; repeat.Count == null || i < repeat.Count; i++)
-                    {
-                        if (i > 0) await target.DelayAsync(1);
-                        if (repeat.While != null && !await ActionFlow.TestAsync(target, repeat.While, i + 1)) break;
-                        if (await SequenceAsync(repeat.Body, i + 1) is { } exit) return exit;
-                    }
-                    break;
-                case WaitStep wait:
-                    if (!await ImageWait.UntilAsync(target, wait) && wait.OnTimeout != null)
-                    {
-                        if (wait.OnTimeout.Command != Control.Pause) return wait.OnTimeout;
-                        context.RequestPause();
-                        await target.ReadyAsync();
-                    }
+                case HighlightStep highlight:
+                    if (!preview && target.Match.ClientArea is Rectangle area)
+                        report?.Invoke(new(planned.RunId, planned.ImageId, number, nameof(HighlightStep),
+                            Delivery.Submitted, target.Window.Handle, context.Elapsed,
+                            Value: highlight.DurationMs, Highlight: area));
                     break;
                 case ScreenshotStep screenshot:
                     await target.RefreshAsync();

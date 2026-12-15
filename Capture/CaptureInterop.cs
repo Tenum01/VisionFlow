@@ -55,6 +55,11 @@ internal static class CaptureInterop
         internal int Left, Top, Right, Bottom;
     }
 
+    [DllImport("user32.dll")]
+    internal static extern int GetWindowLongW(nint window, int index);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    internal static extern int GetCloaked(nint window, uint attribute, out int value, int size);
+
     internal delegate bool WindowCallback(nint window, nint parameter);
 
     [DllImport("user32.dll", SetLastError = true)]

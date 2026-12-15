@@ -4,13 +4,30 @@ using VisionFlow.Vision;
 
 namespace VisionFlow.Actions;
 
+internal sealed class InputInterruptedException(string reason) : Exception(reason);
+
 // The engine lends the originating frame. A new capture invalidates the old sequence.
 internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, ExecutionContextState context,
-    WindowCaptureSession session, ImageMatcher matcher, CaptureFrame source) : IDisposable
+    WindowCaptureSession session, ImageMatcher matcher, CaptureFrame source, Func<Task> focus) : IDisposable
 {
     private CaptureFrame frame = source;
     private CancellationToken interval = context.Interval;
     private bool refresh;
+    private bool requested;
+    public MatchResult Match { get; private set; } = action.Match;
+
+    public async Task EnsureFocusAsync()
+    {
+        if (!Active || Window.IsForeground) return;
+        if (requested) throw new InputInterruptedException("포커스 변경");
+        requested = true;
+        await focus();
+        await RefreshAsync();
+        Check();
+        Match = Inspect(action.ImageId);
+        if (Match.Status != action.Match.Status) throw new InputInterruptedException("인식 조건 변경");
+    }
+
     public WindowTarget Window => plan.Target;
     public CaptureCoordinates Coordinates => frame.Coordinates;
     public bool Active => plan.Input == InputMode.Foreground;
@@ -19,15 +36,17 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
 
     public void Check(bool cleanup = false)
     {
+        if (cleanup && Active) return; // Only releases of previously submitted inputs.
         if (!cleanup)
         {
             context.Stop.ThrowIfCancellationRequested();
+            if (Active && !Window.IsForeground) throw new InputInterruptedException("포커스 변경");
             if (interval.IsCancellationRequested || action.RunId != context.RunId ||
                 action.Match.Generation != frame.Generation || frame.Sequence < action.Match.Sequence ||
                 !session.IsCurrent(frame))
                 throw new InvalidOperationException("실행 또는 캡처 프레임이 변경되었습니다.");
         }
-        if (frame.Target != Window || !Window.IsValid() || (Active && !Window.IsForeground))
+        if (frame.Target != Window || !Window.IsValid())
             throw new InvalidOperationException("입력 대상 창 또는 포커스가 변경되었습니다.");
     }
 
@@ -41,11 +60,7 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
     public async Task ReadyAsync(bool input = false)
     {
         await context.WaitAsync(TimeSpan.Zero);
-        while (input && Active && !Window.IsForeground)
-        {
-            if (!Window.IsValid()) throw new InvalidOperationException("입력 대상이 종료되었습니다.");
-            await DelayAsync(100);
-        }
+        if (input) await EnsureFocusAsync();
         if (interval.IsCancellationRequested || (input && refresh)) await RefreshAsync();
         context.Stop.ThrowIfCancellationRequested();
         if (input) Check();
@@ -55,7 +70,6 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
 
     public async Task<bool> TryRefreshAsync(TimeSpan? deadline)
     {
-        int failures = 0;
         while (true)
         {
             await context.WaitAsync(TimeSpan.Zero);
@@ -82,8 +96,7 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
                 return true;
             }
             if (result.Status == CaptureStatus.TimedOut && deadline <= context.Elapsed) return false;
-            if (result.Status is CaptureStatus.TargetClosed or CaptureStatus.Stopped ||
-                ((result.Status is CaptureStatus.BlackFrame or CaptureStatus.TimedOut) && ++failures >= 5))
+            if (result.Status is CaptureStatus.TargetClosed or CaptureStatus.Stopped)
                 throw new InvalidOperationException($"액션 캡처 실패: {result.Status}");
             var remaining = (deadline - context.Elapsed)?.TotalMilliseconds ?? 100;
             if (remaining <= 0) return false;
@@ -106,7 +119,7 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
 
     public System.Drawing.Point Resolve(Position position)
     {
-        var match = action.Match;
+        var match = Match;
         if ((position.Origin is Anchor.Center or Anchor.TopLeft) && frame.Sequence != match.Sequence)
         {
             if (match.Status != MatchStatus.Matched) throw new InvalidOperationException("검출 위치가 없습니다.");

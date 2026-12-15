@@ -1,0 +1,40 @@
+<Window x:Class="VisionFlow.Views.TargetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:VisionFlow.Views" SourceInitialized="Prepare"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Title="대상 창 선택" Width="575" Height="455" MinWidth="460" MinHeight="320"
+        Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI, Malgun Gothic" FontSize="14" >
+    <DockPanel>
+        <local:TitleBar DockPanel.Dock="Top"/>
+        <DockPanel Margin="20">
+        <DockPanel LastChildFill="False" DockPanel.Dock="Bottom" Margin="0,18,0,0">
+            <Button DockPanel.Dock="Right" Width="86" x:Name="ApplyButton" Click="Apply" IsDefault="True"
+                    Background="{DynamicResource Primary}" Foreground="White" BorderThickness="0" Content="선택"/>
+            <Button DockPanel.Dock="Right" Width="76" IsCancel="True" Margin="0,0,8,0" Content="취소"/>
+        </DockPanel>
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button DockPanel.Dock="Right" Click="Refresh" Content="새로고침"/>
+                <Button Click="Pick" Margin="0,0,10,0" Content="대상 창 선택" Background="{DynamicResource Primary}" Foreground="White"/>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="창 제목, 프로세스 이름 또는 PID 검색" Foreground="{DynamicResource Muted}"/>
+            <TextBox DockPanel.Dock="Top" x:Name="Search" TextChanged="Filter" Margin="0,5,0,8" AutomationProperties.Name="창 검색"/>
+            <CheckBox DockPanel.Dock="Top" x:Name="ShowAll" Content="모든 창 표시" Margin="0,2,0,8"
+                      Click="Filter" ToolTip="도구 창과 오버레이도 목록과 직접 선택에 포함합니다."/>
+            <TextBlock DockPanel.Dock="Bottom" x:Name="Count" Margin="0,6,0,0"/>
+            <TextBlock DockPanel.Dock="Bottom" x:Name="Feedback" TextWrapping="Wrap" Foreground="{DynamicResource Danger}"/>
+            <ListBox x:Name="Windows" AutomationProperties.Name="창 목록" MouseDoubleClick="Apply">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="8,6">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                            <TextBlock Text="{Binding Detail}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+    </DockPanel>
+</Window>

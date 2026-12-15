@@ -17,6 +17,10 @@ internal sealed class MacroEngine : IAsyncDisposable
     public EngineState State { get { lock (gate) return state; } }
     public ExecutionContextState? Context { get { lock (gate) return current?.Context; } }
 
+    public event Action<Guid, MatchResult>? Inspected;
+    public bool WaitingForWindow { get { lock (gate) return current is { Unavailable: true } or { FocusWait: true }; } }
+    public Guid? ActiveImage { get { lock (gate) return current?.ActiveImage; } }
+
     private sealed class Run
     {
         internal readonly CancellationTokenSource Stop = new();
@@ -29,6 +33,8 @@ internal sealed class MacroEngine : IAsyncDisposable
         internal Task Cancelling = Task.CompletedTask;
         internal Task? Pause;
         internal bool Unavailable;
+        internal bool FocusWait;
+        internal Guid? ActiveImage;
         internal EndReason? Reason;
         internal TimeSpan? Requested, LastWork;
         internal long Cycles, Inspections, Actions;
@@ -132,6 +138,42 @@ internal sealed class MacroEngine : IAsyncDisposable
         }
     }
 
+    private async Task FocusAsync(Run run, WindowTarget target, bool restore)
+    {
+        var stop = run.Stop.Token;
+        lock (gate) run.FocusWait = true;
+        try
+        {
+            bool requested = false;
+            while (true)
+            {
+                stop.ThrowIfCancellationRequested();
+                if (!target.IsValid())
+                {
+                    RequestStop(run, EndReason.TargetClosed);
+                    stop.ThrowIfCancellationRequested();
+                }
+                if (target.IsMinimized)
+                {
+                    if (restore) InputInterop.ShowWindowAsync(target.Handle, 9); // SW_RESTORE
+                    restore = false;
+                }
+                else if (CaptureInterop.IsWindowVisible(target.Handle) && !target.IsCloaked)
+                {
+                    if (target.IsForeground) return;
+                    if (!requested)
+                    {
+                        requested = true;
+                        InputInterop.SetForegroundWindow(target.Handle);
+                        continue;
+                    }
+                }
+                await run.Clock.WaitAsync(TimeSpan.FromMilliseconds(80)).ConfigureAwait(false);
+            }
+        }
+        finally { lock (gate) run.FocusWait = false; }
+    }
+
     private static bool Unavailable(ExecutionPlan plan) =>
         plan.Target.IsMinimized || (plan.ForegroundOnly && !plan.Target.IsForeground);
 
@@ -187,6 +229,8 @@ internal sealed class MacroEngine : IAsyncDisposable
             }
             if (run.Scheduler.Next(0) == null) RequestStop(run, EndReason.NoEnabledImages);
             stop.ThrowIfCancellationRequested();
+            if (!preview && plan.Input == InputMode.Foreground)
+                await FocusAsync(run, plan.Target, true).ConfigureAwait(false);
             watch = WatchAsync(run, plan);
             await run.Clock.WaitAsync(TimeSpan.Zero).ConfigureAwait(false);
             session = await capture.StartAsync(plan.Target, plan.ForegroundOnly, stop).ConfigureAwait(false);
@@ -239,7 +283,7 @@ internal sealed class MacroEngine : IAsyncDisposable
         var clock = run.Clock;
         var scheduler = run.Scheduler;
         var stop = run.Stop.Token;
-        int cursor = 0, failures = 0;
+        int cursor = 0;
         while (true)
         {
             stop.ThrowIfCancellationRequested();
@@ -274,19 +318,17 @@ internal sealed class MacroEngine : IAsyncDisposable
                         await session.Completion.ConfigureAwait(false);
                         throw new InvalidOperationException("캡처 세션이 종료되었습니다.");
                     }
-                    if ((result.Status is CaptureStatus.BlackFrame or CaptureStatus.TimedOut) && ++failures >= 5)
-                        throw new InvalidOperationException($"캡처 5회 연속 실패: {result.Status}");
                     await clock.WaitAsync(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false);
                     continue;
                 }
 
-                failures = 0;
                 using var vision = VisionFrame.Create(frame!);
                 var checkAt = clock.Now;
                 while (cursor < plan.Images.Count)
                 {
                     stop.ThrowIfCancellationRequested();
                     if (slice.IsCancellationRequested) break;
+                    if (plan.TestImage is Guid test && plan.Images[cursor].Id != test) { cursor++; continue; }
                     if (!scheduler.Ready(cursor, checkAt)) { cursor++; continue; }
                     var image = plan.Images[cursor];
                     MatchResult match;
@@ -304,6 +346,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                     if (slice.IsCancellationRequested || !session.IsCurrent(frame!)) break;
                     if (match.Status is not (MatchStatus.Matched or MatchStatus.NotFound))
                         throw new InvalidOperationException($"인식 오류: {image.Id} ({match.Status})");
+                    Inspected?.Invoke(image.Id, match);
                     lock (gate)
                     {
                         stop.ThrowIfCancellationRequested();
@@ -330,6 +373,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                     if (slice.IsCancellationRequested || !plan.Target.IsValid() || Unavailable(plan)) continue;
                     scheduler.ActionStarted(cursor, clock.Now);
                     run.Actions++;
+                    run.ActiveImage = scheduled.ImageId;
                 }
                 stop.ThrowIfCancellationRequested();
                 try
@@ -341,7 +385,8 @@ internal sealed class MacroEngine : IAsyncDisposable
                     }
                     else
                     {
-                        using var target = new ActionTarget(plan, scheduled, run.Context, session, matcher, frame!);
+                        using var target = new ActionTarget(plan, scheduled, run.Context, session, matcher, frame!,
+                            () => FocusAsync(run, plan.Target, false));
                         var executor = new ActionExecutor(target, scheduled, preview, report);
                         var control = await executor.ExecuteAsync().ConfigureAwait(false);
                         if (control?.Command == Control.Stop) return EndReason.Stopped;
@@ -352,7 +397,11 @@ internal sealed class MacroEngine : IAsyncDisposable
                         }
                     }
                 }
-                finally { run.LastWork = run.Wall.Elapsed; }
+                finally
+                {
+                    lock (gate) run.ActiveImage = null;
+                    run.LastWork = run.Wall.Elapsed;
+                }
                 stop.ThrowIfCancellationRequested();
             }
             else if (cursor < plan.Images.Count) continue;

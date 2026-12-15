@@ -24,7 +24,9 @@ internal static class InputInterop
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern bool PostMessageW(nint window, uint message, nuint wParam, nint lParam);
     [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
-    [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll", SetLastError = true)] internal static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] internal static extern bool ShowWindowAsync(nint window, int command);
+    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] internal static extern uint MapVirtualKeyW(uint key, uint type);
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out Point point);
 

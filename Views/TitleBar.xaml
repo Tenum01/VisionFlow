@@ -1,0 +1,13 @@
+<UserControl x:Class="VisionFlow.Views.TitleBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
+    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+        <DockPanel Height="45" Margin="18,0,8,0">
+            <Button DockPanel.Dock="Right" Click="Dismiss" Content="✕" Width="34" Height="30"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Flat}" AutomationProperties.Name="닫기"/>
+            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                       Style="{StaticResource Heading}" FontSize="16" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+    </Border>
+</UserControl>

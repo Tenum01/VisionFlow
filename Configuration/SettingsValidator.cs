@@ -49,24 +49,25 @@ internal static class SettingsValidator
             Require(Named(item.Name) && i.Id != Guid.Empty && images.Add(i.Id) && !groups.Contains(i.Id)
                 && (i.GroupId == null || groups.Contains(i.GroupId.Value)), "image/groupId");
             ProjectAssets.CheckName(item.Path, false);
-            Require(Match(i.IntervalMs, i.Threshold) && i.CooldownMs >= 0 && Region(i.Region), "recognition");
+            Require(Match(i.IntervalMs, i.Threshold) && i.CooldownMs >= 0 && Region(i.Region) && Region(i.RegisteredArea) && Enum.IsDefined(i.Output), "recognition");
         }
         foreach (var item in project.Images)
         {
-            Check(item.Rule.Success ?? [], 0);
-            Check(item.Rule.Failure ?? [], 0);
+            Check(item.Rule.Success ?? [], false);
+            Check(item.Rule.Failure ?? [], true);
         }
 
-        void Check(ActionDefinition[] actions, int depth)
+        void Check(ActionDefinition[] actions, bool failure)
         {
-            Require(depth <= 64, "action depth");
+            bool Valid(Position p) => PositionValid(p) &&
+                (p.Origin == Anchor.Client || !failure && p.Origin == Anchor.Center);
             foreach (var step in actions)
             {
                 switch (step)
                 {
                     case MouseStep m:
-                        Require(Enum.IsDefined(m.Operation) && Enum.IsDefined(m.Button) && PositionValid(m.Start)
-                            && (m.End == null || PositionValid(m.End.Value)) && (m.Operation != MouseOperation.Drag || m.End != null)
+                        Require(Enum.IsDefined(m.Operation) && Enum.IsDefined(m.Button) && Valid(m.Start)
+                            && (m.End == null || Valid(m.End.Value)) && (m.Operation != MouseOperation.Drag || m.End != null)
                             && m.DurationMs >= 0 && m.Count > 0 && m.HoldMs >= 0 && m.IntervalMs >= 0, "mouse");
                         break;
                     case KeyStep k:
@@ -81,25 +82,7 @@ internal static class SettingsValidator
                         Require(Enum.IsDefined(c.Command) && (c.Command != Control.Jump ||
                             c.Destination is Guid id && images.Contains(id)), "control");
                         break;
-                    case WaitStep w:
-                        Require(images.Contains(w.Image) && w.PollMs > 0 && w.TimeoutMs is not < 0, "wait");
-                        if (w.OnTimeout != null) Check([w.OnTimeout], depth);
-                        break;
-                    case BranchStep b:
-                        Require(Enum.IsDefined(b.Test) && (b.Test switch
-                        {
-                            Condition.RepeatIndex => b.Index > 0,
-                            Condition.GroupEnabled or Condition.GroupDisabled => groups.Contains(b.Id),
-                            _ => images.Contains(b.Id)
-                        }), "branch");
-                        Check(b.Yes, depth + 1);
-                        Check(b.No, depth + 1);
-                        break;
-                    case RepeatStep r:
-                        Require(r.Count is not < 0 && r.Body.Length > 0, "repeat");
-                        Check(r.Body, depth + 1);
-                        if (r.While != null) Check([r.While], depth + 1);
-                        break;
+                    case HighlightStep h: Require(!failure && h.DurationMs > 0, "highlight"); break;
                     case SoundStep s: ProjectAssets.CheckName(s.Path, true); break;
                     case ScreenshotStep s:
                         Require(Enum.IsDefined(s.Area) && Named(s.Path) && Region(s.Custom)

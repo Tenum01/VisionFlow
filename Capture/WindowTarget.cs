@@ -25,6 +25,18 @@ internal sealed class WindowTarget
         Title = title.ToString();
     }
 
+    public bool IsCloaked => GetCloaked(Handle, 14, out int value, sizeof(int)) == 0 && value != 0;
+
+    public bool IsTaskWindow
+    {
+        get
+        {
+            const int extendedStyle = -20, noActivate = 0x08000000, toolWindow = 0x80, appWindow = 0x40000;
+            int flags = GetWindowLongW(Handle, extendedStyle);
+            return (flags & noActivate) == 0 && ((flags & toolWindow) == 0 || (flags & appWindow) != 0);
+        }
+    }
+
     public bool IsValid() =>
         GetWindowThreadProcessId(Handle, out var process) == threadId && process == ProcessId;
 

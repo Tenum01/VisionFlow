@@ -26,24 +26,7 @@ internal sealed class InputState(ActionTarget target, bool preview, Action<Input
         return flags;
     }
 
-    private static int Generic(int key) => key switch
-    {
-        0xa0 or 0xa1 => 16, 0xa2 or 0xa3 => 17, 0xa4 or 0xa5 => 18, _ => key
-    };
-
-    private void CheckPhysicalState(InputEvent e)
-    {
-        if (e.Up) return;
-        ReadOnlySpan<int> controls = [1, 2, 4, 16, 17, 18, 91, 92];
-        foreach (int key in controls)
-        {
-            if (InputInterop.GetAsyncKeyState(key) < 0 &&
-                !held.Any(k => (k.Kind is SignalKind.Key or SignalKind.Button) && Generic(k.Code) == key))
-                throw new InvalidOperationException("사용자가 키 또는 버튼을 누르고 있습니다.");
-        }
-        if ((e.Kind is SignalKind.Key or SignalKind.Button) && InputInterop.GetAsyncKeyState(e.Code) < 0)
-            throw new InvalidOperationException("이미 사용 중인 키 또는 버튼입니다.");
-    }
+    public bool HasHeld => held.Count != 0;
 
     public void Send(InputEvent e, bool cleanup = false)
     {
@@ -55,7 +38,6 @@ internal sealed class InputState(ActionTarget target, bool preview, Action<Input
         if (e.At is Point p) InputCoordinates.EnsureInside(p, target.Coordinates.ClientBounds.Size);
         if (!preview)
         {
-            if (target.Active) CheckPhysicalState(e);
             try
             {
                 if (target.Active) ActiveInput.Send(e, target, cleanup);

@@ -21,9 +21,7 @@ internal static class ActionJsonConverter
                 new(typeof(DelayStep), "delay"),
                 new(typeof(EnableStep), "enable"),
                 new(typeof(ControlStep), "control"),
-                new(typeof(WaitStep), "wait"),
-                new(typeof(BranchStep), "branch"),
-                new(typeof(RepeatStep), "repeat"),
+                new(typeof(HighlightStep), "highlight"),
                 new(typeof(SoundStep), "sound"),
                 new(typeof(ScreenshotStep), "screenshot")
             }

@@ -7,17 +7,22 @@ namespace VisionFlow.Engine;
 
 internal sealed record GroupRule(Guid Id, bool Enabled = true, int IntervalMs = 1000, double Threshold = .9);
 
+internal enum ScoreOutput { None, Success, Failure, Always }
+
 internal sealed record ImageRule(Guid Id, Guid? GroupId = null, bool Enabled = true,
     int IntervalMs = 1000, double Threshold = .9, bool InheritInterval = true, bool InheritThreshold = true,
     Rectangle? Region = null, bool AllowBrightness = true, bool Edge = false,
     bool OnMiss = false, int CooldownMs = 0, Point? RegisteredCenter = null,
-    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null);
+    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Always, Rectangle? RegisteredArea = null);
 
 // Rules are supplied in display order. The project owns the cache and freezes edits until completion.
 internal sealed record ExecutionPlan(WindowTarget Target, TemplateCache Templates, IReadOnlyList<ImageRule> Images,
-    IReadOnlyList<GroupRule> Groups, bool ForegroundOnly = true, int? CycleLimit = null,
+    IReadOnlyList<GroupRule> Groups, bool ForegroundOnly = false, int? CycleLimit = null,
     InputMode Input = InputMode.Background)
 {
+    // A one-step test restricts scheduling without changing condition-visible activation flags.
+    internal Guid? TestImage { get; init; }
+
     public ExecutionPlan Snapshot()
     {
         ArgumentNullException.ThrowIfNull(Target);

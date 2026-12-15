@@ -8,8 +8,10 @@ internal sealed record HotkeySettings(Hotkey Start, Hotkey Pause, Hotkey Stop);
 
 internal sealed record AppSettings(int SchemaVersion)
 {
+    public bool TestConfirmed { get; init; }
+    public bool SkipTestConfirmation { get; init; }
     public Theme Theme { get; init; } = Theme.System;
     public WindowSettings Window { get; init; } = new();
-    public HotkeySettings Hotkeys { get; init; } = new(new(118), new(119), new(120));
+    public HotkeySettings Hotkeys { get; init; } = new(new(118), new(120), new(119));
     public string? LastProjectPath { get; init; }
 }

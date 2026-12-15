@@ -47,7 +47,7 @@ internal sealed record TargetSettings(string ProcessName, string Title, string? 
     }
 }
 
-internal sealed record ExecutionSettings(bool ForegroundOnly = true, int? CycleLimit = null,
+internal sealed record ExecutionSettings(bool ForegroundOnly = false, int? CycleLimit = null,
     InputMode InputMode = InputMode.Background);
 internal sealed record ProjectImage(string Name, string Path, ImageRule Rule);
 internal sealed record ProjectGroup(string Name, GroupRule Rule, bool Collapsed = false, int? ListIndex = null);

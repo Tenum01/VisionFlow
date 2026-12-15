@@ -34,10 +34,10 @@ internal static class ActiveInput
             switch (e.Kind)
             {
                 case SignalKind.Move:
-                    input.MouseFlags = 0xC001;
-                    input.X = Absolute(screen.X, 76, 78);
-                    input.Y = Absolute(screen.Y, 77, 79);
-                    break;
+                    target.Check();
+                    if (!SetCursorPos(screen.X, screen.Y))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "커서 이동 실패");
+                    return;
                 case SignalKind.Button:
                     input.MouseFlags = (MouseButton)e.Code switch
                     {
@@ -51,18 +51,16 @@ internal static class ActiveInput
                     input.Data = checked(e.Code * 120);
                     break;
             }
-            if (!cleanup && e.Kind != SignalKind.Move && (!GetCursorPos(out var cursor) || cursor != screen))
-                throw new InvalidOperationException("마우스 위치가 변경되었습니다.");
+            if (!cleanup && !e.Up)
+            {
+                target.Check();
+                if (!GetCursorPos(out var cursor)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (cursor != screen && !SetCursorPos(screen.X, screen.Y))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "커서 이동 실패");
+            }
         }
         target.Check(cleanup);
         if (SendInput(1, in input, Marshal.SizeOf<Input>()) != 1)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "활성 입력 전송 실패");
-    }
-
-    private static int Absolute(int value, int origin, int extent)
-    {
-        int offset = value - GetSystemMetrics(origin), size = GetSystemMetrics(extent);
-        if (offset < 0 || offset >= size) throw new ArgumentOutOfRangeException(nameof(value));
-        return (int)((offset + .5) * 65536 / size);
     }
 }

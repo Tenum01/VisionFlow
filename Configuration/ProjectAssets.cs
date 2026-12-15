@@ -53,6 +53,19 @@ internal sealed class ProjectAssets(string folder)
     public string ImportImage(string source)
     {
         using var pixels = Cv2.ImDecode(File.ReadAllBytes(source), ImreadModes.Unchanged);
+        return ImportImage(pixels);
+    }
+
+    public string ImportImage(byte[] bgra, int width, int height)
+    {
+        if (width <= 0 || height <= 0 || bgra.Length != checked(width * height * 4))
+            throw new InvalidDataException("선택 영역의 크기를 확인하세요.");
+        using var pixels = Mat.WrapPixelData(height, width, MatType.CV_8UC4, bgra);
+        return ImportImage(pixels);
+    }
+
+    private string ImportImage(Mat pixels)
+    {
         using var check = ImageTemplate.Create(pixels);
         if (!Cv2.ImEncode(".png", pixels, out byte[] png)) throw new InvalidDataException("PNG 변환 실패");
         return Import($"images/{Guid.NewGuid():D}.png", png);
@@ -103,12 +116,6 @@ internal sealed class ProjectAssets(string folder)
     {
         SoundStep s => s with { Path = sound(s.Path) },
         ScreenshotStep s => s with { Path = screenshot(s.Path) },
-        BranchStep b => b with { Yes = Map(b.Yes, sound, screenshot)!, No = Map(b.No, sound, screenshot)! },
-        RepeatStep r => r with
-        {
-            Body = Map(r.Body, sound, screenshot)!,
-            While = r.While == null ? null : (BranchStep)Map([r.While], sound, screenshot)![0]
-        },
         _ => step
     }).ToArray();
 

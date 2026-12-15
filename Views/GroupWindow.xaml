@@ -1,0 +1,51 @@
+<Window x:Class="VisionFlow.Views.GroupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:VisionFlow.Views" SourceInitialized="Prepare"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Title="인식 조건 설정" Width="488" SizeToContent="Height" MaxHeight="620" ResizeMode="NoResize"
+        Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI, Malgun Gothic" FontSize="14" >
+    <DockPanel>
+        <local:TitleBar DockPanel.Dock="Top"/>
+        <DockPanel Margin="20">
+        <DockPanel LastChildFill="False" DockPanel.Dock="Bottom" Margin="0,18,0,0">
+            <Button DockPanel.Dock="Right" Width="86" x:Name="ApplyButton" Click="Apply" IsDefault="True"
+                    Background="{DynamicResource Primary}" Foreground="White" BorderThickness="0" Content="적용"/>
+            <Button DockPanel.Dock="Right" Width="76" IsCancel="True" Margin="0,0,8,0" Content="취소"/>
+            <Button Click="Reset" Content="초기화"/>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="이름"/>
+                <TextBox x:Name="ItemName" Margin="0,6,0,12" AutomationProperties.Name="이름"/>
+                <DockPanel Margin="0,6">
+                    <TextBlock Width="150" VerticalAlignment="Center" Text="인식 간격 (ms)" ToolTip="0이면 다음 검사 기회에 다시 확인합니다."/>
+                    <CheckBox x:Name="InheritTime" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="그룹 상속" Click="Inheritance"/>
+                    <TextBox x:Name="Interval" AutomationProperties.Name="인식 간격"/>
+                </DockPanel>
+                <DockPanel Margin="0,6">
+                    <TextBlock Width="150" VerticalAlignment="Center" Text="이미지 유사도 (%)"/>
+                    <CheckBox x:Name="InheritScore" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center" Content="그룹 상속" Click="Inheritance"/>
+                    <TextBox x:Name="Threshold" AutomationProperties.Name="이미지 유사도"/>
+                </DockPanel>
+                <TextBlock x:Name="Hint" Margin="0,10" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
+                           Text="그룹 상속을 선택한 이미지에만 이 값이 적용됩니다."/>
+                <StackPanel x:Name="Details">
+                    <StackPanel Orientation="Horizontal" Margin="0,12">
+                        <CheckBox x:Name="Brightness" Width="180" Content="명암 변화" ToolTip="밝기가 달라질 때 사용합니다. 해제하면 색상을 비교합니다."/>
+                        <CheckBox x:Name="Edge" Content="Edge 비교" ToolTip="투명 배경 등에서 윤곽선을 비교합니다."/>
+                    </StackPanel>
+                    <DockPanel Margin="0,10">
+                        <TextBlock Width="205" VerticalAlignment="Center" Text="연속 수행 방지 (ms)" ToolTip="0이면 제한하지 않습니다."/>
+                        <TextBox x:Name="Cooldown" AutomationProperties.Name="연속 수행 방지"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,6">
+                        <TextBlock Width="205" VerticalAlignment="Center" Text="유사도 출력"/>
+                        <ComboBox x:Name="Output" AutomationProperties.Name="유사도 출력"/>
+                    </DockPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+    </DockPanel>
+</Window>
