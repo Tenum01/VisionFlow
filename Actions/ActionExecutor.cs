@@ -30,6 +30,15 @@ internal sealed class ActionExecutor
         report?.Invoke(new(planned.RunId, planned.ImageId, number, name, status, target.Window.Handle,
             context.Elapsed, location, up, cleanup, value));
 
+    // Keep raw input events for diagnostics, but report a logical action only after it runs.
+    private void Completed(ActionDefinition step, Point? start = null, Point? end = null, int? duration = null)
+    {
+        if (preview) return;
+        report?.Invoke(new(planned.RunId, planned.ImageId, number, step.GetType().Name, Delivery.Completed,
+            target.Window.Handle, context.Elapsed, start, Value: duration, Mouse: step as MouseStep,
+            End: end, Change: step as EnableStep, Command: step as ControlStep));
+    }
+
     public async Task<ControlStep?> ExecuteAsync()
     {
         var image = target.Rule(planned.ImageId);
@@ -81,10 +90,10 @@ internal sealed class ActionExecutor
             {
                 case MouseStep mouse:
                     await MouseAsync(mouse);
-                    break;
+                    continue;
                 case KeyStep key:
                     await KeyAsync(key);
-                    break;
+                    continue;
                 case TextStep text:
                     if (text.IntervalMs < 0) throw new ArgumentOutOfRangeException(nameof(text.IntervalMs));
                     bool first = true;
@@ -106,22 +115,28 @@ internal sealed class ActionExecutor
                     int ms = (int)Random.Shared.NextInt64(delay.MinMs, (long)max + 1);
                     Trace("Wait", Delivery.Planned, value: ms);
                     await target.DelayAsync(ms);
-                    break;
+                    Completed(delay, duration: ms);
+                    continue;
                 case EnableStep change:
                     if (change.Group) context.SetGroup(change.Id, change.Enabled);
                     else context.SetImage(change.Id, change.Enabled);
                     break;
                 case ControlStep control:
-                    if (control.Command != Control.Pause) return control;
+                    if (control.Command != Control.Pause)
+                    {
+                        Completed(control);
+                        return control;
+                    }
                     context.RequestPause();
+                    Completed(control);
                     await target.ReadyAsync();
-                    break;
+                    continue;
                 case HighlightStep highlight:
                     if (!preview && target.Match.ClientArea is Rectangle area)
                         report?.Invoke(new(planned.RunId, planned.ImageId, number, nameof(HighlightStep),
                             Delivery.Submitted, target.Window.Handle, context.Elapsed,
                             Value: highlight.DurationMs, Highlight: area));
-                    break;
+                    continue;
                 case ScreenshotStep screenshot:
                     await target.RefreshAsync();
                     if (!preview) MediaActions.Save(target.Current, screenshot, target.Rule(planned.ImageId).Region);
@@ -132,6 +147,7 @@ internal sealed class ActionExecutor
                     break;
                 default: throw new ArgumentException("알 수 없는 액션입니다.");
             }
+            Completed(step);
         }
         return null;
     }
@@ -156,6 +172,7 @@ internal sealed class ActionExecutor
             }
             if (step.Operation != KeyOperation.Down)
                 for (int i = keys.Length - 1; i >= 0; i--) input.Send(new(SignalKind.Key, keys[i], true));
+            Completed(step);
         }
     }
 
@@ -178,11 +195,16 @@ internal sealed class ActionExecutor
             if (step.Operation == MouseOperation.Wheel)
             {
                 input.Send(new(SignalKind.Wheel, step.WheelTicks, At: start));
+                Completed(step, start);
                 continue;
             }
             if (step.Operation is not (MouseOperation.Move or MouseOperation.Up))
                 input.Send(new(SignalKind.Button, button, At: start));
-            if (step.Operation == MouseOperation.Down) continue;
+            if (step.Operation == MouseOperation.Down)
+            {
+                Completed(step, start);
+                continue;
+            }
             if ((step.Operation is MouseOperation.Drag or MouseOperation.Move) && step.End != null)
             {
                 int parts = Math.Max(1, (int)Math.Ceiling(step.DurationMs / 16.0));
@@ -197,12 +219,18 @@ internal sealed class ActionExecutor
                     input.Send(new(SignalKind.Move, 0, At: at));
                 }
             }
-            if (step.Operation == MouseOperation.Move) continue;
+            if (step.Operation == MouseOperation.Move)
+            {
+                Completed(step, start, step.End == null ? null : end);
+                continue;
+            }
             if (step.Operation is MouseOperation.Click or MouseOperation.DoubleClick)
                 await target.DelayAsync(step.HoldMs);
             await target.ReadyAsync();
             input.Restore();
             input.Send(new(SignalKind.Button, button, true, step.Operation == MouseOperation.Drag ? end : start));
+            if (step.Operation != MouseOperation.DoubleClick || n % 2 == 1)
+                Completed(step, start, step.Operation == MouseOperation.Drag ? end : null);
         }
     }
 }

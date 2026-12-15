@@ -13,7 +13,7 @@ internal sealed record ImageRule(Guid Id, Guid? GroupId = null, bool Enabled = t
     int IntervalMs = 1000, double Threshold = .9, bool InheritInterval = true, bool InheritThreshold = true,
     Rectangle? Region = null, bool AllowBrightness = true, bool Edge = false,
     bool OnMiss = false, int CooldownMs = 0, Point? RegisteredCenter = null,
-    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Always, Rectangle? RegisteredArea = null);
+    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Success, Rectangle? RegisteredArea = null);
 
 // Rules are supplied in display order. The project owns the cache and freezes edits until completion.
 internal sealed record ExecutionPlan(WindowTarget Target, TemplateCache Templates, IReadOnlyList<ImageRule> Images,

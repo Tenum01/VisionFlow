@@ -463,12 +463,36 @@ internal sealed class MainViewModel : ViewModelBase
 
     private void Report(ActionResult result)
     {
-        if (result.Status == Delivery.Planned && !result.Operation.EndsWith("Step", StringComparison.Ordinal)) return;
-        string state = result.Status switch
+        if (result.Status is Delivery.Planned or Delivery.Submitted) return;
+        string description;
+        if (result.Status is Delivery.Failed or Delivery.Cancelled)
         {
-            Delivery.Submitted => "전송", Delivery.Failed => "실패", Delivery.Cancelled => "취소", _ => "예정"
-        };
-        pending.Writer.TryWrite($"{Name(result.Image)} · {result.Step}번 {ActionEditorViewModel.Operation(result.Operation)} {state}");
+            string action = result.Step > 0 ? $"{result.Step}번 액션" : "액션";
+            string reason = result.Operation == "Sequence" ? "" : $" ({result.Operation})";
+            description = $"{action} {(result.Status == Delivery.Failed ? "실패" : "취소")}{reason}";
+        }
+        else if (result.Mouse is { } mouse && result.Location is { } start)
+        {
+            string button = mouse.Operation is MouseOperation.Move or MouseOperation.Wheel ? "" :
+                mouse.Button switch { MouseButton.Left => "왼쪽 ", MouseButton.Right => "오른쪽 ", _ => "가운데 " };
+            string end = result.End is { } p ? $" → ({p.X}, {p.Y})" : "";
+            description = $"{button}{ActionEditorViewModel.MouseNames[(int)mouse.Operation]} ({start.X}, {start.Y}){end}";
+        }
+        else if (result.Change is { } change)
+            description = $"{(change.Group ? "그룹" : "이미지")} {(change.Enabled ? "활성화" : "비활성화")} · {Name(change.Id)}";
+        else if (result.Command is { } control)
+            description = control.Destination is Guid id ? $"이미지 이동 · {Name(id)}" :
+                ActionEditorViewModel.Commands[(int)control.Command];
+        else
+            description = result.Operation switch
+            {
+                nameof(DelayStep) => $"대기 {result.Value / 1000.0:0.###}초",
+                nameof(KeyStep) => "키보드 입력",
+                nameof(TextStep) => "문자열 입력",
+                nameof(SoundStep) => "사운드 재생",
+                _ => ActionEditorViewModel.Operation(result.Operation)
+            };
+        pending.Writer.TryWrite($"{Name(result.Image)} · {description}");
     }
 
     public void Tick()
