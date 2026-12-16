@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Threading.Channels;
 using VisionFlow.Actions;
 using VisionFlow.Capture;
@@ -25,7 +26,6 @@ internal sealed class MainViewModel : ViewModelBase
     internal event Action<WindowTarget, System.Drawing.Rectangle, int>? Highlight;
     internal event Action? ClearHighlight;
     private sealed record Mark(System.Drawing.Rectangle Area, int Duration);
-    private Mark? pendingMark;
     private Task? running;
     private bool stopRequested, preparing, dirty, busy, modal, closing, logExpanded;
     private ImageItemViewModel? selected;
@@ -403,6 +403,13 @@ internal sealed class MainViewModel : ViewModelBase
         using var lease = foreground;
         await Task.Yield();
         ExecutionPlan? plan = null;
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        Mark? pendingMark = null;
+        void ShowLatestMark()
+        {
+            if (Interlocked.Exchange(ref pendingMark, null) is Mark(var area, var duration) &&
+                !stopRequested && Target is { } target) Highlight?.Invoke(target, area, duration);
+        }
         try
         {
             plan = await Task.Run(() => Session!.CreateExecutionPlan(Target));
@@ -438,13 +445,17 @@ internal sealed class MainViewModel : ViewModelBase
             {
                 attempted = true;
                 cancelled |= result.Status == Delivery.Cancelled;
-                if (result.Highlight is { } rect && result.Value is int ms) Interlocked.Exchange(ref pendingMark, new Mark(rect, ms));
+                // Only the first pending request queues UI work. Later requests replace its bounds.
+                if (result.Highlight is { } rect && result.Value is int ms &&
+                    Interlocked.Exchange(ref pendingMark, new Mark(rect, ms)) == null)
+                    dispatcher.InvokeAsync(ShowLatestMark, DispatcherPriority.Input);
                 Report(result);
             }
             var completion = engine.StartActionsAsync(plan, false, OnResult);
             preparing = false;
             Changed();
             var result = await completion;
+            if (test != null) ShowLatestMark();
             Tick();
             while (pending.Reader.TryRead(out var message)) Log(message);
             if (result.Error is RecognitionException error)
@@ -544,8 +555,6 @@ internal sealed class MainViewModel : ViewModelBase
             foreach (var (id, score) in scores) byId[id].Score = score.HasValue ? $"{score * 100:0.#}%" : "—";
             scores.Clear();
         }
-        if (Interlocked.Exchange(ref pendingMark, null) is Mark(var area, var duration) &&
-            !stopRequested && Target is { } target) Highlight?.Invoke(target, area, duration);
         var context = engine.Context;
         var active = engine.ActiveImage;
         foreach (var item in Items) item.Runtime(context, active);

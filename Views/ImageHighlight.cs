@@ -42,12 +42,13 @@ internal sealed class ImageHighlight : Window
 
     internal void Display(WindowTarget target, RectI area, int ms)
     {
+        Clear();
         if (!target.IsValid() || target.IsMinimized) return;
         var coords = CaptureCoordinates.Read(target);
         area.Offset(coords.ClientBounds.Location);
-        timeout.Stop();
-        if (!IsVisible) Show();
+        new WindowInteropHelper(this).EnsureHandle();
         WindowAppearance.Place(this, area);
+        Show();
         timeout.Interval = TimeSpan.FromMilliseconds(ms);
         timeout.Start();
     }
