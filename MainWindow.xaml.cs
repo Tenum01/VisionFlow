@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private ListBox? dragList;
     private SettingsWindow? settingsEditor;
     private ImageHighlight? highlight;
+    private System.Drawing.Size highlightSize;
     private ActionEditorWindow? actionEditor;
 
     public MainWindow() : this(SettingsStore.AppPath) { }
@@ -48,7 +49,17 @@ public partial class MainWindow : Window
         DataContext = vm = new MainViewModel(Execute);
         vm.Highlight += (target, rect, ms) =>
         {
-            try { (highlight ??= new()).Display(target, rect, ms); }
+            try
+            {
+                // A resized transparent window can briefly show its previous frame.
+                if (highlight == null || highlightSize != rect.Size)
+                {
+                    highlight?.Close();
+                    highlight = new();
+                    highlightSize = rect.Size;
+                }
+                highlight.Display(target, rect, ms);
+            }
             catch (Exception ex) { vm.Log($"이미지 표시 실패 · {ex.Message}"); }
         };
         vm.ClearHighlight += () => highlight?.Clear();
