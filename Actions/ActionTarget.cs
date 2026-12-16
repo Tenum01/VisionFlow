@@ -111,9 +111,10 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
         var result = matcher.Match(vision, plan.Templates.Get(id), rule.Region, rule.Threshold,
             rule.AllowBrightness, rule.Edge, context.Stop);
         context.Stop.ThrowIfCancellationRequested();
-        if (interval.IsCancellationRequested || !session.IsCurrent(frame) ||
-            result.Status is not (MatchStatus.Matched or MatchStatus.NotFound))
-            throw new InvalidOperationException($"액션 이미지 검사가 유효하지 않습니다: {result.Status}");
+        if (interval.IsCancellationRequested || !session.IsCurrent(frame))
+            throw new RecognitionException(id, MatchStatus.InvalidFrame);
+        if (result.Status is not (MatchStatus.Matched or MatchStatus.NotFound))
+            throw new RecognitionException(id, result.Status);
         return result;
     }
 

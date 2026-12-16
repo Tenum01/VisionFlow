@@ -345,7 +345,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                     stop.ThrowIfCancellationRequested();
                     if (slice.IsCancellationRequested || !session.IsCurrent(frame!)) break;
                     if (match.Status is not (MatchStatus.Matched or MatchStatus.NotFound))
-                        throw new InvalidOperationException($"인식 오류: {image.Id} ({match.Status})");
+                        throw new RecognitionException(image.Id, match.Status);
                     Inspected?.Invoke(image.Id, match);
                     lock (gate)
                     {

@@ -20,7 +20,7 @@ internal sealed class MainViewModel : ViewModelBase
     private readonly ObservableCollection<string> log = [];
     private readonly Dictionary<Guid, ImageItemViewModel> byId = [];
     private readonly List<ImageItemViewModel> roots = [];
-    private readonly Dictionary<Guid, double> scores = [];
+    private readonly Dictionary<Guid, double?> scores = [];
     private readonly Dictionary<Guid, ScoreOutput> outputs = [];
     internal event Action<WindowTarget, System.Drawing.Rectangle, int>? Highlight;
     internal event Action? ClearHighlight;
@@ -447,6 +447,8 @@ internal sealed class MainViewModel : ViewModelBase
             var result = await completion;
             Tick();
             while (pending.Reader.TryRead(out var message)) Log(message);
+            if (result.Error is RecognitionException error)
+                throw new InvalidOperationException($"인식 오류 · {Name(error.ImageId)} · {error.Message}", error);
             if (result.Error != null) throw new InvalidOperationException("실행 오류 · " + result.Error.Message, result.Error);
             Log(result.Reason switch
             {
@@ -479,8 +481,13 @@ internal sealed class MainViewModel : ViewModelBase
         bool success = match.Status == MatchStatus.Matched;
         var output = outputs[id];
         if (output == ScoreOutput.None || output == ScoreOutput.Success && !success ||
-            output == ScoreOutput.Failure && success || match.Score is not double score) return;
-        lock (scores) scores[id] = score;
+            output == ScoreOutput.Failure && success) return;
+        lock (scores) scores[id] = match.Score;
+        if (match.Score is not double score)
+        {
+            pending.Writer.TryWrite($"{Name(id)} · 미인식 · 유사도 계산 불가");
+            return;
+        }
         pending.Writer.TryWrite($"{Name(id)} · {(success ? "인식" : "미인식")} {score * 100:0.##}%");
     }
 
@@ -534,7 +541,7 @@ internal sealed class MainViewModel : ViewModelBase
         }
         lock (scores)
         {
-            foreach (var (id, score) in scores) byId[id].Score = $"{score * 100:0.#}%";
+            foreach (var (id, score) in scores) byId[id].Score = score.HasValue ? $"{score * 100:0.#}%" : "—";
             scores.Clear();
         }
         if (Interlocked.Exchange(ref pendingMark, null) is Mark(var area, var duration) &&

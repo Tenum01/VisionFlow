@@ -47,7 +47,6 @@ internal sealed class ImageMatcher : IDisposable
         var start = coordinates.ClientToFrame(roi.Location);
         int rows = roi.Height - needle.Height + 1;
         double best = double.NegativeInfinity;
-        bool invalid = false;
         using var search = frame.GetRegion(new Rect(start.X, start.Y, roi.Width, roi.Height), method);
         for (int offset = 0; offset < rows;)
         {
@@ -68,10 +67,7 @@ internal sealed class ImageMatcher : IDisposable
                     // Masked correlation can be undefined on uniform patches.
                     // Permit float rounding at +/-1, never promote an outlier to a hit.
                     if (!double.IsFinite(raw) || (method == Comparison.Brightness && Math.Abs(raw) > 1.00001))
-                    {
-                        invalid = true;
                         continue;
-                    }
                     // Convert squared error to similarity. Edge error is relative to active contours.
                     double score = method == Comparison.Brightness ? Math.Clamp(raw, -1, 1) :
                         Math.Max(0, 1 - Math.Sqrt(Math.Max(0, raw) / scale));
@@ -90,8 +86,8 @@ internal sealed class ImageMatcher : IDisposable
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (source.IsDisposed) return Failure(MatchStatus.InvalidFrame);
-        if (invalid) return Failure(MatchStatus.InvalidScore);
-        return new(MatchStatus.NotFound, source.Generation, source.Sequence, method, best);
+        return new(MatchStatus.NotFound, source.Generation, source.Sequence, method,
+            double.IsFinite(best) ? best : null);
     }
 
     public void Dispose() => scores.Dispose();

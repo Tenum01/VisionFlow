@@ -529,11 +529,12 @@ public partial class MainWindow : Window
         string message = result.Status switch
         {
             MatchStatus.Matched => $"인식 성공 · {result.Score * 100:0.##}% · {result.Method} · {result.ClientCenter}",
+            MatchStatus.NotFound when result.Score == null => "미인식 · 유사도 계산 불가",
             MatchStatus.NotFound => $"미인식 · {result.Score * 100:0.##}% · {result.Method}",
-            _ => $"검사 오류 · {result.Status}"
+            _ => $"검사 오류 · {RecognitionException.Describe(result.Status)}"
         };
         vm.Log($"{row.Name} · {message}");
-        MessageWindow.Show(this, message, "인식 테스트");
+        MessageWindow.Show(this, $"{row.Name} · {message}", "인식 테스트");
     }
 
     private ImageItemViewModel[] Selection() => vm.Items.Where(r => ImageList.SelectedItems.Contains(r)).ToArray();
