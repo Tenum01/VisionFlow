@@ -99,7 +99,7 @@ internal sealed class ProjectSession
         try
         {
             return new ExecutionPlan(target, cache, rules, project.Groups.Select(g => g.Rule).ToArray(),
-                execution.ForegroundOnly, execution.CycleLimit, execution.InputMode).Snapshot();
+                execution.ForegroundOnly, execution.CycleLimit, execution.InputMode, execution.ScanIntervalMs).Snapshot();
         }
         catch { cache.Dispose(); throw; }
     }

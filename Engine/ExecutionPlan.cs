@@ -12,13 +12,18 @@ internal enum ScoreOutput { None, Success, Failure, Always }
 internal sealed record ImageRule(Guid Id, Guid? GroupId = null, bool Enabled = true,
     int IntervalMs = 1000, double Threshold = .9, bool InheritInterval = true, bool InheritThreshold = true,
     Rectangle? Region = null, bool AllowBrightness = true, bool Edge = false,
-    bool OnMiss = false, int CooldownMs = 0, Point? RegisteredCenter = null,
-    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Success, Rectangle? RegisteredArea = null);
+    bool OnMiss = false, Point? RegisteredCenter = null,
+    ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Success, Rectangle? RegisteredArea = null)
+{
+    // Accept old project files without applying or writing the retired setting.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int CooldownMs => 0;
+}
 
 // Rules are supplied in display order. The project owns the cache and freezes edits until completion.
 internal sealed record ExecutionPlan(WindowTarget Target, TemplateCache Templates, IReadOnlyList<ImageRule> Images,
     IReadOnlyList<GroupRule> Groups, bool ForegroundOnly = false, int? CycleLimit = null,
-    InputMode Input = InputMode.Background)
+    InputMode Input = InputMode.Background, int ScanIntervalMs = 100)
 {
     // A one-step test restricts scheduling without changing condition-visible activation flags.
     internal Guid? TestImage { get; init; }
@@ -27,6 +32,7 @@ internal sealed record ExecutionPlan(WindowTarget Target, TemplateCache Template
     {
         ArgumentNullException.ThrowIfNull(Target);
         ArgumentNullException.ThrowIfNull(Templates);
+        if (ScanIntervalMs < 0) throw new ArgumentOutOfRangeException(nameof(ScanIntervalMs));
         if (CycleLimit <= 0) throw new ArgumentOutOfRangeException(nameof(CycleLimit));
         var groups = Groups.ToDictionary(g => g.Id);
         var images = Images.ToArray();
@@ -40,8 +46,8 @@ internal sealed record ExecutionPlan(WindowTarget Target, TemplateCache Template
                 Success = ActionFlow.Snapshot(images[i].Success),
                 Failure = ActionFlow.Snapshot(images[i].Failure)
             };
-            if (!ids.Add(image.Id) || image.CooldownMs < 0)
-                throw new ArgumentException($"이미지 ID 중복 또는 잘못된 제한 시간: {image.Id}");
+            if (!ids.Add(image.Id))
+                throw new ArgumentException($"이미지 ID 중복: {image.Id}");
             Validate(image.IntervalMs, image.Threshold);
             if (image.GroupId is not Guid id) continue;
             var group = groups[id];

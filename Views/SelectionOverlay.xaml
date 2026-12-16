@@ -4,6 +4,7 @@
     <Grid ClipToBounds="True" x:Name="Surface">
         <Image x:Name="Frame" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
         <Canvas IsHitTestVisible="False">
+            <Border x:Name="SearchArea" BorderBrush="#FFD400" BorderThickness="1" Visibility="Collapsed"/>
             <Border x:Name="Original" BorderBrush="#2585FF" BorderThickness="3" Visibility="Collapsed"/>
             <Border x:Name="Selection" BorderBrush="#FFD400" BorderThickness="1" Visibility="Collapsed"/>
         </Canvas>

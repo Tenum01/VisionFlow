@@ -15,6 +15,18 @@ public partial class SelectionOverlay : Window
     private readonly bool points;
     private Pixel? start;
     private RectI? current;
+    private RectI? searchArea;
+    private Point pressedAt;
+    private bool dragging;
+
+    internal void ShowExisting(RectI? area)
+    {
+        searchArea = area;
+        Draw();
+    }
+
+    internal void RefreshFrame(BitmapSource source) => Frame.Source = source;
+
     internal event Action<RectI>? Changed;
     internal event Action<Pixel, Pixel>? Acquired;
 
@@ -31,6 +43,8 @@ public partial class SelectionOverlay : Window
         MouseLeftButtonDown += (_, e) =>
         {
             if (!CaptureMouse()) return;
+            pressedAt = e.GetPosition(Surface);
+            dragging = searchArea == null;
             start = PixelAt(e);
             if (points) Select(Box(start.Value, start.Value));
         };
@@ -42,7 +56,7 @@ public partial class SelectionOverlay : Window
         };
         MouseMove += (_, e) =>
         {
-            if (start is Pixel a && IsMouseCaptured) Select(Box(a, PixelAt(e)));
+            if (start is Pixel a && IsMouseCaptured && Dragged(e)) Select(Box(a, PixelAt(e)));
         };
         MouseLeftButtonUp += (_, e) =>
         {
@@ -51,9 +65,18 @@ public partial class SelectionOverlay : Window
             start = null;
             ReleaseMouseCapture();
             if (points) Acquired?.Invoke(a, end);
-            else Select(Box(a, end));
+            else if (Dragged(e)) Select(Box(a, end));
         };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    private bool Dragged(MouseEventArgs e)
+    {
+        if (dragging) return true;
+        var delta = e.GetPosition(Surface) - pressedAt;
+        dragging = Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance;
+        return dragging;
     }
 
     private Pixel PixelAt(MouseEventArgs e)
@@ -93,5 +116,6 @@ public partial class SelectionOverlay : Window
         }
         Paint(Original, original);
         Paint(Selection, current);
+        Paint(SearchArea, searchArea);
     }
 }

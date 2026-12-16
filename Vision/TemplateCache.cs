@@ -14,10 +14,10 @@ internal sealed class TemplateCache : IDisposable
         return entries[id];
     }
 
-    public void Replace(Guid id, string path)
+    public void Replace(Guid id, string path, Configuration.ImageMask? mask = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        Store(id, ImageTemplate.Load(path));
+        Store(id, ImageTemplate.Load(path, mask));
     }
 
     public void Replace(Guid id, Mat pixels)

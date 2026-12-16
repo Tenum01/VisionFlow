@@ -310,9 +310,31 @@ public partial class MainWindow : Window
         Closed -= Cleanup;
     }
 
+    private void CommitSpeed(object sender, KeyboardFocusChangedEventArgs e) => ApplySpeed();
+
+    private void SpeedKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape)) return;
+        e.Handled = true;
+        if (e.Key == Key.Enter) ApplySpeed();
+        else ScanSpeed.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+        ScanSpeed.SelectAll();
+    }
+
+    private void ApplySpeed()
+    {
+        if (!vm.CanEdit) return;
+        if (!int.TryParse(ScanSpeed.Text, out int ms) || ms < 0)
+            vm.Log("인식 속도는 0 이상의 정수로 입력하세요. 기존 값을 유지합니다.");
+        else if (ms != vm.ScanIntervalMs)
+            vm.SetExecution(vm.Project.Execution with { ScanIntervalMs = ms });
+        ScanSpeed.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+    }
+
     private async void Execute(string name)
     {
         if (!vm.Allowed(name)) return;
+        if (ScanSpeed.IsKeyboardFocusWithin) ApplySpeed();
         bool edit = name is not ("Start" or "Pause" or "Stop" or "Test");
         if (edit) vm.Busy = true;
         try
@@ -337,6 +359,7 @@ public partial class MainWindow : Window
                     vm.SetExecution(vm.Project.Execution with { InputMode = name == "Foreground" ? InputMode.Foreground : InputMode.Background }); break;
                 case "AddImage": Menu(AddImageButton, ("대상 창 캡처", "Capture"), ("이미지 파일 불러오기", "File")); break;
                 case "File": case "Capture": case "Region": await ImageAsync(name); break;
+                case "EditImage": await EditImageAsync(); break;
                 case "Match": await MatchAsync(); break;
                 case "AddGroup": Conditions(true, false); break;
                 case "GroupSelected": Conditions(true, true); break;
@@ -378,6 +401,63 @@ public partial class MainWindow : Window
         vm.SetTarget(target, identity);
     }
 
+    private void PreviewImageClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && vm.Allowed("EditImage")) Execute("EditImage");
+    }
+
+    private async Task EditImageAsync()
+    {
+        var row = vm.Selected!;
+        var image = row.Image!;
+        var assets = vm.Session!.Assets;
+        var original = await RegionWindow.ReadBitmapAsync(assets.ResolvePath(image.Path));
+        var rule = image.Rule;
+        var target = vm.Target;
+        BitmapSource? snapshot = null;
+        System.Drawing.Rectangle? screen = null;
+        if (target?.IsValid() == true && !target.IsMinimized)
+        {
+            try
+            {
+                var bounds = CaptureCoordinates.Read(target).ClientBounds;
+                var frame = await RegionWindow.SnapshotAsync(target);
+                if (CaptureCoordinates.Read(target).ClientBounds != bounds ||
+                    frame.PixelWidth != bounds.Width || frame.PixelHeight != bounds.Height)
+                    throw new InvalidOperationException("대상 창의 위치 또는 크기가 변경되었습니다.");
+                snapshot = frame;
+                screen = bounds;
+            }
+            catch (Exception ex) { vm.Log($"다시 캡처 불가 · {ex.Message}"); }
+        }
+        var window = new RegionWindow(snapshot ?? original, image.Name, rule.Region, screen: screen,
+            registered: rule.RegisteredArea, editing: image, original: original, target: target) { Owner = this };
+        if (!(screen == null ? window.ShowDialog() == true : Themes.WindowAppearance.ShowSelection(window, this))) return;
+
+        string file = image.Path;
+        if (window.Replaced)
+        {
+            var area = window.CapturedArea;
+            var search = rule.Region == rule.RegisteredArea && rule.RegisteredArea != null ? area : rule.Region;
+            var bitmap = window.PreviewBitmap;
+            if (search is { } roi && (roi.Width < bitmap.PixelWidth || roi.Height < bitmap.PixelHeight ||
+                area is { } box && !roi.Contains(box)))
+                MessageWindow.Show(this, "새 이미지가 기존 인식 범위에 맞지 않습니다. 적용 후 인식 범위를 다시 지정해 주세요.", "인식 범위 확인");
+            rule = rule with
+            {
+                Region = search, RegisteredArea = area, RegisteredCenter = area is { } r
+                    ? new System.Drawing.Point(r.X + r.Width / 2, r.Y + r.Height / 2) : null
+            };
+            file = await Task.Run(() =>
+            {
+                var pixels = new byte[checked(bitmap.PixelWidth * bitmap.PixelHeight * 4)];
+                bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+                return assets.ImportImage(pixels, bitmap.PixelWidth, bitmap.PixelHeight);
+            });
+        }
+        await vm.ReplaceImageAsync(row, image with { Name = window.ImageName, Path = file, Rule = rule, Mask = window.Mask });
+    }
+
     private async Task ImageAsync(string name)
     {
         var selected = vm.Selected;
@@ -390,13 +470,7 @@ public partial class MainWindow : Window
             var picker = new OpenFileDialog { Filter = "이미지 파일|*.png;*.bmp;*.jpg;*.jpeg;*.tif;*.tiff" };
             if (picker.ShowDialog(this) != true) return;
             path = picker.FileName;
-            source = await Task.Run(() =>
-            {
-                using var stream = File.OpenRead(path);
-                var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                bitmap.Freeze();
-                return bitmap;
-            });
+            source = await RegionWindow.ReadBitmapAsync(path);
         }
         else
         {
@@ -442,7 +516,7 @@ public partial class MainWindow : Window
             Region: path == null ? area : null, RegisteredArea: path == null ? area : null,
             Success: [new Actions.HighlightStep(), new Actions.MouseStep(Actions.MouseOperation.Click)], RegisteredCenter: path == null ?
             new System.Drawing.Point(area.X + area.Width / 2, area.Y + area.Height / 2) : null);
-        await vm.AddImageAsync(new(window.ImageName, file, rule), parent);
+        await vm.AddImageAsync(new(window.ImageName, file, rule) { Mask = window.Mask }, parent);
         ImageList.ScrollIntoView(vm.Selected);
     }
 
@@ -451,7 +525,7 @@ public partial class MainWindow : Window
         var row = vm.Selected!;
         var image = row.Image!;
         var rule = image.Rule with { Threshold = row.Threshold, IntervalMs = row.IntervalMs };
-        var result = await RegionWindow.MatchAsync(vm.Target!, rule, vm.Session!.Assets.ResolvePath(image.Path));
+        var result = await RegionWindow.MatchAsync(vm.Target!, rule, vm.Session!.Assets.ResolvePath(image.Path), image.Mask);
         string message = result.Status switch
         {
             MatchStatus.Matched => $"인식 성공 · {result.Score * 100:0.##}% · {result.Method} · {result.ClientCenter}",
@@ -606,6 +680,7 @@ public partial class MainWindow : Window
         if (rows.Length == 1)
         {
             if (rows[0].IsGroup) Add("그룹 해제", "Dissolve");
+            else Add("편집", "EditImage");
             Add("이름 및 인식 조건", "Conditions");
             Add("위로 이동", "Up");
             Add("아래로 이동", "Down");

@@ -51,6 +51,7 @@ internal sealed class MainViewModel : ViewModelBase
     private string FolderName => Session == null ? "새 작업" : new DirectoryInfo(Session.Assets.Root).Name;
     public string ProjectName => FolderName + (dirty ? "  •" : "");
     public string TargetName => Target?.Title ?? (Session?.Project.Target == null ? "창 선택" : "창 다시 선택");
+    public int ScanIntervalMs => Session?.Project.Execution.ScanIntervalMs ?? 100;
     public string Status => status;
     public System.Windows.Media.Brush Indicator => (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource(
         engine.State == EngineState.Faulted ? "Danger" : Paused || engine.WaitingForWindow || stopRequested ? "Warning" : "Success");
@@ -123,6 +124,7 @@ internal sealed class MainViewModel : ViewModelBase
         "Pause" => Running && !stopRequested && engine.State is EngineState.Running or EngineState.Paused,
         "New" or "Open" or "Load" or "Backup" or "Settings" => Editable,
         "Start" => CanEdit && Target?.IsValid() == true && Project.Images.Length > 0,
+        "EditImage" => CanEditImage && Selected?.Missing == false,
         "Region" or "Match" or "Test" => CanEditImage && Target?.IsValid() == true,
         "Edit" or "AddAction" or "RemoveAction" or "ActionUp" or "ActionDown" or "Success" or "Failure" or "DeleteBranch" => CanEditImage,
         "Conditions" or "Delete" or "Up" or "Down" or "Rename" => CanConfigure,
@@ -277,6 +279,17 @@ internal sealed class MainViewModel : ViewModelBase
         Commit();
         Rows.Refresh();
         Selected = row;
+    }
+
+    public async Task ReplaceImageAsync(ImageItemViewModel row, ProjectImage image)
+    {
+        if (image.Path != row.Image!.Path)
+        {
+            string file = Session!.Assets.ResolvePath(image.Path);
+            row.Picture = await Task.Run(() => Picture(file));
+        }
+        row.Score = "";
+        Update(row, image, null);
     }
 
     public async Task AddImageAsync(ProjectImage image, ImageItemViewModel? parent)

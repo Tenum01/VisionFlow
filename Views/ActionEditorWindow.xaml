@@ -21,7 +21,7 @@
             <Border CornerRadius="10" Background="{DynamicResource Subtle}" Padding="10">
                 <DockPanel>
                     <TextBlock Text="액션 종류" Margin="8,4,0,12" DockPanel.Dock="Top" FontWeight="Bold"/>
-                    <ListBox x:Name="Kinds" AutomationProperties.Name="액션 종류" SelectionChanged="Choose">
+                    <ListBox x:Name="Kinds" Background="{DynamicResource Subtle}" AutomationProperties.Name="액션 종류" SelectionChanged="Choose">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Margin="4,8" Text="{Binding}" FontWeight="SemiBold"/>

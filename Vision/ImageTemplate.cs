@@ -14,12 +14,29 @@ internal sealed class ImageTemplate : IDisposable
 
     private ImageTemplate() { }
 
-    public static ImageTemplate Load(string path)
+    public static ImageTemplate Load(string path, Configuration.ImageMask? mask = null)
     {
         var data = File.ReadAllBytes(path);
         if (data.Length == 0) throw new InvalidDataException("빈 이미지 파일입니다.");
         using var decoded = Cv2.ImDecode(data, ImreadModes.Unchanged);
-        return Create(decoded);
+        if (mask == null) return Create(decoded);
+        if (!mask.Valid || decoded.Width != mask.Width || decoded.Height != mask.Height ||
+            decoded.Depth() != MatType.CV_8U || decoded.Channels() is not (1 or 3 or 4))
+            throw new InvalidDataException("마스킹과 원본 이미지의 크기 또는 형식을 확인하세요.");
+
+        using var pixels = new Mat();
+        if (decoded.Channels() == 4) decoded.CopyTo(pixels);
+        else Cv2.CvtColor(decoded, pixels, decoded.Channels() == 1
+            ? ColorConversionCodes.GRAY2BGRA : ColorConversionCodes.BGR2BGRA);
+        int stride = (mask.Width + 7) / 8;
+        for (int y = 0; y < mask.Height; y++)
+        {
+            var row = pixels.RowSpan<Vec4b>(y);
+            for (int x = 0; x < mask.Width; x++)
+                if ((mask.Bits[y * stride + x / 8] & (128 >> (x % 8))) != 0)
+                    row[x].Item3 = 0;
+        }
+        return Create(pixels);
     }
 
     public static ImageTemplate Create(Mat pixels)

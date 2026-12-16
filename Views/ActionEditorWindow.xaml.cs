@@ -38,6 +38,7 @@ public partial class ActionEditorWindow : Window
         Kinds.ItemsSource = kinds.Select(i => Names[i]).ToArray();
         Kinds.SelectedIndex = Array.IndexOf(kinds, Kind(step));
         Closing += (_, e) => e.Cancel = importing;
+        PreviewKeyDown += (_, e) => { if (importing) e.Handled = true; };
     }
 
     private void Choose(object sender, SelectionChangedEventArgs e)
@@ -147,10 +148,12 @@ public partial class ActionEditorWindow : Window
         var pick = Field("오프셋", new Button { Content = "좌표 획득" });
         pick.Click += async (_, _) =>
         {
+            if (importing) return;
             try
             {
                 importing = true;
-                IsEnabled = false;
+                Error.Text = "";
+                IsHitTestVisible = false;
                 var drag = op.SelectedIndex == (int)MouseOperation.Drag;
                 var target = model.Target ?? throw new InvalidOperationException("먼저 대상 창을 선택해 주세요.");
                 var bounds = CaptureCoordinates.Read(target).ClientBounds;
@@ -158,14 +161,24 @@ public partial class ActionEditorWindow : Window
                 var image = row.Image!;
                 bool centered = from.Origin.SelectedIndex == 0 && !row.Failure;
                 bool endCentered = drag && to.Origin.SelectedIndex == 0 && !row.Failure;
-                var rule = image.Rule with { Threshold = row.Threshold };
-                var path = model.Session!.Assets.ResolvePath(image.Path);
-                var (source, center) = await RegionWindow.CoordinateSnapshotAsync(target, centered || endCentered ? rule : null, path);
+                var center = image.Rule.RegisteredCenter.GetValueOrDefault();
+                if ((centered || endCentered) && image.Rule.RegisteredCenter == null)
+                {
+                    if (MessageWindow.Show(this, "등록 위치가 없는 이미지입니다. 대상 창 좌표로 전환하여 선택할까요?\n이미지 중앙 기준 오프셋은 직접 입력할 수 있습니다.",
+                        "좌표 획득", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    centered = endCentered = false;
+                }
+                var source = await RegionWindow.SnapshotAsync(target);
                 if (CaptureCoordinates.Read(target).ClientBounds != bounds) throw new InvalidOperationException("대상 창이 이동했습니다. 다시 시도하세요.");
                 var overlay = new SelectionOverlay(source, bounds, image.Rule.RegisteredArea, true) { Owner = this };
                 string Coordinates(System.Drawing.Point p, bool relative) => relative ? $"{p.X - center.X}, {p.Y - center.Y}" : $"{p.X}, {p.Y}";
                 overlay.Acquired += (a, b) =>
                 {
+                    if (image.Rule.RegisteredCenter == null && !row.Failure)
+                    {
+                        from.Origin.SelectedIndex = 1;
+                        if (drag) to.Origin.SelectedIndex = 1;
+                    }
                     from.XY.Text = Coordinates(drag ? a : b, centered);
                     if (drag) to.XY.Text = Coordinates(b, endCentered);
                     overlay.DialogResult = true;
@@ -173,7 +186,7 @@ public partial class ActionEditorWindow : Window
                 Themes.WindowAppearance.ShowSelection(overlay, this);
             }
             catch (Exception ex) { Error.Text = ex.Message; }
-            finally { IsEnabled = true; importing = false; }
+            finally { IsHitTestVisible = true; importing = false; }
         };
         var duration = Text("드래그 시간 (ms)", step.DurationMs);
         var wheel = Text("휠 눈금 (±)", step.WheelTicks);

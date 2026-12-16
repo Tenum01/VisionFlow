@@ -32,7 +32,7 @@ internal static class SettingsValidator
 
         var project = (ProjectSettings)settings;
         Require(project.SchemaVersion == 1 && Named(project.Name), "schemaVersion/name");
-        Require(project.Execution.CycleLimit is not <= 0 && Enum.IsDefined(project.Execution.InputMode), "execution");
+        Require(project.Execution.ScanIntervalMs >= 0 && project.Execution.CycleLimit is not <= 0 && Enum.IsDefined(project.Execution.InputMode), "execution");
         if (project.Target is { } t) Require(Named(t.ProcessName) && (t.ClassName == null || Named(t.ClassName)), "target");
         var groups = new HashSet<Guid>();
         var images = new HashSet<Guid>();
@@ -49,7 +49,8 @@ internal static class SettingsValidator
             Require(Named(item.Name) && i.Id != Guid.Empty && images.Add(i.Id) && !groups.Contains(i.Id)
                 && (i.GroupId == null || groups.Contains(i.GroupId.Value)), "image/groupId");
             ProjectAssets.CheckName(item.Path, false);
-            Require(Match(i.IntervalMs, i.Threshold) && i.CooldownMs >= 0 && Region(i.Region) && Region(i.RegisteredArea) && Enum.IsDefined(i.Output), "recognition");
+            Require(item.Mask == null || item.Mask.Valid, "image/mask");
+            Require(Match(i.IntervalMs, i.Threshold) && Region(i.Region) && Region(i.RegisteredArea) && Enum.IsDefined(i.Output), "recognition");
         }
         foreach (var item in project.Images)
         {

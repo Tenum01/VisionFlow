@@ -141,7 +141,7 @@ internal sealed class ProjectAssets(string folder)
         var cache = new TemplateCache();
         try
         {
-            foreach (var image in project.Images) cache.Replace(image.Rule.Id, ResolvePath(image.Path));
+            foreach (var image in project.Images) cache.Replace(image.Rule.Id, ResolvePath(image.Path), image.Mask);
             return cache;
         }
         catch { cache.Dispose(); throw; }

@@ -48,8 +48,20 @@ internal sealed record TargetSettings(string ProcessName, string Title, string? 
 }
 
 internal sealed record ExecutionSettings(bool ForegroundOnly = false, int? CycleLimit = null,
-    InputMode InputMode = InputMode.Background);
-internal sealed record ProjectImage(string Name, string Path, ImageRule Rule);
+    InputMode InputMode = InputMode.Background, int ScanIntervalMs = 100);
+
+// One bit per pixel, most significant bit first. Each row starts on a byte boundary.
+internal sealed record ImageMask(int Width, int Height, byte[] Bits)
+{
+    internal bool Valid => Width > 0 && Height > 0 && Bits != null &&
+        ((Width + 7L) / 8) * Height == Bits.LongLength;
+}
+
+internal sealed record ProjectImage(string Name, string Path, ImageRule Rule)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImageMask? Mask { get; init; }
+}
 internal sealed record ProjectGroup(string Name, GroupRule Rule, bool Collapsed = false, int? ListIndex = null);
 
 // Images retain display order and their own values before group inheritance.

@@ -78,7 +78,14 @@
             </DockPanel>
         </Border>
         <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
-            <DockPanel Margin="16,0">
+            <Grid Margin="16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="60*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="40*"/>
+                </Grid.ColumnDefinitions>
+                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
                 <Button AutomationProperties.Name="창 선택" Command="{Binding Command}" CommandParameter="Target" Height="36">
                     <StackPanel Orientation="Horizontal">
                         <ContentControl Style="{StaticResource Icon}" Width="17" Height="17" Margin="0,0,6,0" Content="{StaticResource IconTarget}"/>
@@ -99,7 +106,17 @@
                         <ContentControl Style="{StaticResource Icon}" Width="14" Height="14" Margin="10,0,0,0" Content="{StaticResource IconDown}"/>
                     </StackPanel>
                 </Button>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Margin="17,0,8,0" Text="인식 속도"/>
+                <TextBox x:Name="ScanSpeed" Width="64" Height="36" TextAlignment="Center" Padding="4,0"
+                         Text="{Binding ScanIntervalMs, Mode=OneWay}" IsEnabled="{Binding CanEdit}"
+                         LostKeyboardFocus="CommitSpeed" PreviewKeyDown="SpeedKey"
+                         ToolTip="한 차례 검사 또는 액션 완료 후 다음 검사까지의 대기 시간입니다. 0이면 바로 검사합니다."
+                         AutomationProperties.Name="인식 속도 (ms)"/>
+                <TextBlock VerticalAlignment="Center" Text="ms" Margin="5,0,0,0"/>
+                </StackPanel>
+                </Viewbox>
+                <Viewbox Grid.Column="2" StretchDirection="DownOnly" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
                     <Button AutomationProperties.Name="{Binding StartText}" Command="{Binding Command}" CommandParameter="Start" Width="111" Height="37" Foreground="White" Background="{DynamicResource Primary}" BorderThickness="0">
                         <DockPanel>
                             <ContentControl Style="{StaticResource Icon}" Width="17" Height="17" Margin="0,0,6,0" Content="{StaticResource IconPlay}"/>
@@ -125,11 +142,12 @@
                         </DockPanel>
                     </Button>
                 </StackPanel>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal">
+                </Viewbox>
+                <StackPanel Grid.Column="1" Margin="12,0" HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal">
                     <Ellipse Width="11" Height="11" Fill="{Binding Indicator}" Margin="0,0,8,0"/>
                     <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Status}"/>
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
         <Grid Grid.Row="2" Margin="7,7,7,0">
             <Grid.ColumnDefinitions>
@@ -294,13 +312,15 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
+                        <Button Content="편집" AutomationProperties.Name="이미지 편집" Style="{StaticResource Link}"
+                                Command="{Binding Command}" CommandParameter="EditImage" HorizontalAlignment="Right"/>
                         <Grid Grid.Row="1" Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="36*"/>
                                 <ColumnDefinition Width="22"/>
                                 <ColumnDefinition Width="64*"/>
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="PreviewSurface" Background="{DynamicResource Preview}" CornerRadius="8" Padding="18">
+                            <Border x:Name="PreviewSurface" MouseLeftButtonDown="PreviewImageClick" Background="{DynamicResource Preview}" CornerRadius="8" Padding="18">
                                 <Grid>
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource Muted}">
                                         <StackPanel.Style>

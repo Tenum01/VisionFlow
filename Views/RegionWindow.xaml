@@ -20,6 +20,49 @@
                 <TextBlock VerticalAlignment="Center" Text="이미지 이름" Width="96"/>
                 <TextBox x:Name="ItemName" AutomationProperties.Name="이미지 이름"/>
             </DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" x:Name="EditTools" Margin="0,0,0,10" Visibility="Collapsed">
+                <Button Content="다시 캡처" x:Name="Recapture" Click="RefreshCapture" ToolTip="등록할 때와 같은 위치와 크기로 캡처합니다."/>
+                <ToggleButton x:Name="MaskToggle" Content="마스킹" Height="34" Margin="6,0" Padding="12,0"
+                              Checked="ToggleMask" Unchecked="ToggleMask" Foreground="{DynamicResource Text}" ToolTip="마스킹 편집 켜기 또는 끄기">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Box" CornerRadius="6" Background="{DynamicResource Subtle}"
+                                    BorderBrush="{DynamicResource Outline}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="{DynamicResource Hover}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="{DynamicResource Primary}"/>
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Primary}"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <Button x:Name="ChangeFile" Content="파일 교체" Click="ReplaceFile"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Top" x:Name="MaskTools" Visibility="Collapsed" Margin="0,0,0,10">
+                <DockPanel>
+                    <TextBlock Text="마스킹" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button Content="초기화" DockPanel.Dock="Right" Click="ClearMask" ToolTip="편집한 마스킹만 지웁니다."/>
+                    <Button Content="↷" x:Name="Redo" AutomationProperties.Name="다시 실행" DockPanel.Dock="Right" Click="History" Margin="0,0,6,0" ToolTip="다시 실행"/>
+                    <Button Content="↶" x:Name="Undo" AutomationProperties.Name="실행 취소" DockPanel.Dock="Right" Click="History" Margin="6,0" ToolTip="실행 취소"/>
+                    <ComboBox x:Name="Tool" SelectedIndex="0" AutomationProperties.Name="마스킹 도구" SelectionChanged="ToolChanged">
+                        <ComboBoxItem Content="사각형"/>
+                        <ComboBoxItem Content="브러시"/>
+                        <ComboBoxItem Content="지우개"/>
+                    </ComboBox>
+                </DockPanel>
+                <DockPanel x:Name="BrushTools" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock Text="브러시 크기" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ElementName=BrushSize, Path=Value, StringFormat={}{0} px}" Width="48" TextAlignment="Right"/>
+                    <Slider x:Name="BrushSize" Minimum="1" Maximum="64" Value="9" IsSnapToTickEnabled="True" AutomationProperties.Name="브러시 크기"/>
+                </DockPanel>
+            </StackPanel>
             <TextBlock x:Name="Guide" DockPanel.Dock="Bottom" Margin="0,10,0,0" Foreground="{DynamicResource Muted}" Text="방향키 이동  ·  Shift + 방향키 크기 조정  ·  1 px"/>
             <StackPanel DockPanel.Dock="Bottom" x:Name="Fields" Orientation="Horizontal" Margin="0,12,0,0">
                 <TextBlock Text="X" VerticalAlignment="Center" Margin="8,0"/><TextBox AutomationProperties.Name="X" Width="52" Padding="3,4" x:Name="Value0" TextChanged="Edited"/>
@@ -38,7 +81,10 @@
                 <Grid>
                     <TextBlock x:Name="Hint" Text="대상 화면에서 영역을 드래그하세요" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     <ScrollViewer x:Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
-                        <Image x:Name="Frame" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor">
+                            <Image x:Name="Frame" Stretch="Fill" Focusable="True" FocusVisualStyle="{x:Null}"/>
+                            <Image x:Name="Tint" Stretch="Fill" IsHitTestVisible="False" Width="{Binding ElementName=Frame, Path=Width}" Height="{Binding ElementName=Frame, Path=Height}"/>
+                        </Grid>
                     </ScrollViewer>
                 </Grid>
             </Border>

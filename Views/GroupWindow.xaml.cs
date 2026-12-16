@@ -37,7 +37,6 @@ public partial class GroupWindow : Window
         InheritScore.IsChecked = parent != null && rule.InheritThreshold;
         Brightness.IsChecked = rule.AllowBrightness;
         Edge.IsChecked = rule.Edge;
-        Cooldown.Text = rule.CooldownMs.ToString();
         Output.SelectedIndex = (int)rule.Output;
         Inheritance(this, new());
     }
@@ -54,8 +53,7 @@ public partial class GroupWindow : Window
     {
         var name = ItemName.Text.Trim();
         if (name == "" || !int.TryParse(Interval.Text, out int delay) || delay < 0 ||
-            !double.TryParse(Threshold.Text, out double percent) || !(percent is >= 0 and <= 100) ||
-            !int.TryParse(Cooldown.Text, out int cooldown) || cooldown < 0)
+            !double.TryParse(Threshold.Text, out double percent) || !(percent is >= 0 and <= 100))
         {
             MessageWindow.Show(this, "이름, 0 이상의 정수 시간, 0~100% 유사도를 확인해 주세요.");
             return;
@@ -67,7 +65,7 @@ public partial class GroupWindow : Window
             {
                 IntervalMs = delay, Threshold = percent / 100, AllowBrightness = Brightness.IsChecked == true,
                 InheritInterval = parent == null ? i.Rule.InheritInterval : InheritTime.IsChecked == true, InheritThreshold = parent == null ? i.Rule.InheritThreshold : InheritScore.IsChecked == true,
-                Edge = Edge.IsChecked == true, CooldownMs = cooldown,
+                Edge = Edge.IsChecked == true,
                 Output = (ScoreOutput)Output.SelectedIndex
             }};
         DialogResult = true;

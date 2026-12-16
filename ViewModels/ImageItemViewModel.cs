@@ -20,7 +20,7 @@ internal sealed class ImageItemViewModel : ViewModelBase
     public bool Enabled => runtime ?? Group?.Rule.Enabled ?? Image!.Rule.Enabled;
     public bool Muted => Parent is { Enabled: false };
     public int ChildCount => Children.Count;
-    public ImageSource? Picture { get; }
+    public ImageSource? Picture { get; internal set; }
     public bool Missing => Image != null && Picture == null;
     public int IntervalMs => Group?.Rule.IntervalMs ??
         (Image!.Rule.InheritInterval && Parent != null ? Parent.IntervalMs : Image.Rule.IntervalMs);

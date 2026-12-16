@@ -352,8 +352,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                         stop.ThrowIfCancellationRequested();
                         if (slice.IsCancellationRequested) break;
                         run.Inspections++;
-                        bool allowed = scheduler.Inspected(cursor, clock.Now);
-                        if (allowed && (match.Status == MatchStatus.Matched || image.OnMiss))
+                        if (match.Status == MatchStatus.Matched || image.OnMiss)
                         {
                             action = new(run.Id, image.Id, match, frame!.Coordinates);
                             break;
@@ -406,6 +405,7 @@ internal sealed class MacroEngine : IAsyncDisposable
             }
             else if (cursor < plan.Images.Count) continue;
 
+            scheduler.ScanCompleted(clock.Now);
             cursor = nextCursor;
             run.Cycles++;
             if (scheduler.Next(0) == null) return EndReason.NoEnabledImages;
