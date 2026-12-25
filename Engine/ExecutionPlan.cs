@@ -15,6 +15,11 @@ internal sealed record ImageRule(Guid Id, Guid? GroupId = null, bool Enabled = t
     bool OnMiss = false, Point? RegisteredCenter = null,
     ActionDefinition[]? Success = null, ActionDefinition[]? Failure = null, ScoreOutput Output = ScoreOutput.Success, Rectangle? RegisteredArea = null)
 {
+    public static ImageRule ForRegistration(Guid? groupId, Rectangle? area) =>
+        new(Guid.NewGuid(), groupId, Region: area, RegisteredArea: area,
+            RegisteredCenter: area is { } r ? new Point(r.X + r.Width / 2, r.Y + r.Height / 2) : null,
+            Success: [new HighlightStep(), new MouseStep(MouseOperation.Click)]);
+
     // Accept old project files without applying or writing the retired setting.
     [System.Text.Json.Serialization.JsonIgnore]
     public int CooldownMs => 0;

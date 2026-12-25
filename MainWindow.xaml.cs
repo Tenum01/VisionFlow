@@ -523,10 +523,7 @@ public partial class MainWindow : Window
             source.CopyPixels(new Int32Rect(area.X, area.Y, area.Width, area.Height), pixels, area.Width * 4, 0);
             return assets.ImportImage(pixels, area.Width, area.Height);
         });
-        var rule = new ImageRule(Guid.NewGuid(), parent?.Id,
-            Region: path == null ? area : null, RegisteredArea: path == null ? area : null,
-            Success: [new Actions.HighlightStep(), new Actions.MouseStep(Actions.MouseOperation.Click)], RegisteredCenter: path == null ?
-            new System.Drawing.Point(area.X + area.Width / 2, area.Y + area.Height / 2) : null);
+        var rule = ImageRule.ForRegistration(parent?.Id, path == null ? area : null);
         await vm.AddImageAsync(new(window.ImageName, file, rule) { Mask = window.Mask }, parent);
         ImageList.ScrollIntoView(vm.Selected);
     }
