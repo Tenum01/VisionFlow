@@ -41,9 +41,12 @@ public sealed class RecognitionTests : IDisposable
         Assert.Null(result.ClientCenter);
     }
 
-    [Fact]
-    public void TwoMatchesAfterUniformPixels_ReturnsFirstLocation()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TwoMatchesAfterUniformPixels_ReturnsFirstLocation(bool masked)
     {
+        if (!masked) pixels[3] = 255;
         var data = MemoryMarshal.AsMemory(frame.Pixels).Span;
         for (int y = 0; y < 8; y++)
         {
@@ -51,8 +54,10 @@ public sealed class RecognitionTests : IDisposable
             row.CopyTo(data[(y * frame.Stride + 32)..]);
             row.CopyTo(data[(y * frame.Stride + 64)..]);
         }
+        data[36] ^= 128; // The first match is weaker than the exact match at x=16.
         var result = Inspect();
         Assert.Equal(MatchStatus.Matched, result.Status);
+        Assert.InRange(result.Score!.Value, .9, .99999);
         Assert.Equal(new Rectangle(8, 0, 8, 8), result.ClientArea);
     }
 
@@ -61,6 +66,26 @@ public sealed class RecognitionTests : IDisposable
     {
         Assert.Equal(MatchStatus.InvalidRegion, Inspect(new Rectangle(1, 0, 24, 8)).Status);
         Assert.Equal(MatchStatus.InvalidTemplate, Inspect(new Rectangle(0, 0, 7, 8)).Status);
+    }
+
+    [Fact]
+    public void BrightnessMiss_KeepsBestScoreAndAcceptsExactThreshold()
+    {
+        var data = MemoryMarshal.AsMemory(frame.Pixels).Span;
+        new Random(64).NextBytes(data);
+        pixels[3] = 255;
+        using var mat = Mat.WrapPixelData(8, 8, MatType.CV_8UC4, pixels);
+        using var template = ImageTemplate.Create(mat);
+        using var vision = VisionFrame.Create(frame);
+        var scores = Enumerable.Range(0, 17)
+            .Select(x => matcher.Match(vision, template, new Rectangle(x, 0, 8, 8), 1).Score!.Value)
+            .ToArray();
+        var miss = matcher.Match(vision, template, threshold: 1);
+        Assert.Equal(MatchStatus.NotFound, miss.Status);
+        Assert.Equal(scores.Max(), miss.Score!.Value, 4);
+        Assert.InRange(miss.Score.Value, 0.001, 0.999);
+        var hit = matcher.Match(vision, template, threshold: miss.Score.Value);
+        Assert.Equal(new Rectangle(Array.IndexOf(scores, scores.Max()), 0, 8, 8), hit.ClientArea);
     }
 
     public void Dispose()

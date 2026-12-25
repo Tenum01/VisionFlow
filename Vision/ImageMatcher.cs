@@ -57,6 +57,19 @@ internal sealed class ImageMatcher : IDisposable
             Cv2.MatchTemplate(area, needle, scores, mode, coverage);
             cancellationToken.ThrowIfCancellationRequested();
 
+            // A maximum below the threshold rules out the entire strip. For hits,
+            // keep scanning in display order so the first qualifying location wins.
+            if (method == Comparison.Brightness && mask == null && scores.Total() > 1)
+            {
+                Cv2.MinMaxLoc(scores, out double _, out double maximum);
+                if (maximum >= -1 && maximum < threshold)
+                {
+                    best = Math.Max(best, maximum);
+                    offset += count;
+                    continue;
+                }
+            }
+
             for (int y = 0; y < scores.Rows; y++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
