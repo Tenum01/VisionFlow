@@ -328,7 +328,7 @@ internal sealed class MacroEngine : IAsyncDisposable
                 {
                     stop.ThrowIfCancellationRequested();
                     if (slice.IsCancellationRequested) break;
-                    if (plan.TestImage is Guid test && plan.Images[cursor].Id != test) { cursor++; continue; }
+                    if (plan.Test is { } test && plan.Images[cursor].Id != test.ImageId) { cursor++; continue; }
                     if (!scheduler.Ready(cursor, checkAt)) { cursor++; continue; }
                     var image = plan.Images[cursor];
                     MatchResult match;

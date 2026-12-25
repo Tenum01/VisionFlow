@@ -95,12 +95,8 @@ internal sealed class ProjectSession
             Failure = ProjectAssets.Map(item.Rule.Failure, Sound, Screenshot)
         }).ToArray();
         var execution = project.Execution;
-        var cache = Assets.LoadTemplates(project);
-        try
-        {
-            return new ExecutionPlan(target, cache, rules, project.Groups.Select(g => g.Rule).ToArray(),
-                execution.ForegroundOnly, execution.CycleLimit, execution.InputMode, execution.ScanIntervalMs).Snapshot();
-        }
-        catch { cache.Dispose(); throw; }
+        var groups = project.Groups.Select(g => g.Rule).ToArray();
+        return new ExecutionPlan(target, Assets.LoadTemplates(project), rules, groups,
+            execution.ForegroundOnly, execution.CycleLimit, execution.InputMode, execution.ScanIntervalMs);
     }
 }

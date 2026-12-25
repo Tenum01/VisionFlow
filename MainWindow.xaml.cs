@@ -607,7 +607,7 @@ public partial class MainWindow : Window
     {
         if (ActionList.SelectedIndex < 0) { vm.Log("테스트할 액션을 선택해 주세요."); return; }
         var row = vm.Selected!;
-        var action = row.Steps[ActionList.SelectedIndex];
+        var test = (row.Id, row.Failure, ActionList.SelectedIndex);
         if (!row.Enabled || row.Muted || row.Failure && !row.Image!.Rule.OnMiss)
             throw new InvalidOperationException("사용 중인 이미지와 조건을 선택하세요.");
         vm.Modal = true;
@@ -629,7 +629,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("대상 창을 복원해 주세요.");
         }
         finally { vm.Modal = false; }
-        await vm.StartAsync(action);
+        await vm.StartAsync(test);
     }
 
     private static ListBoxItem? Container(ListBox list, object source) =>

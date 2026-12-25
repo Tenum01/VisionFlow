@@ -378,7 +378,7 @@ internal sealed class MainViewModel : ViewModelBase
         Update(row, next, null);
     }
 
-    public Task StartAsync(ActionDefinition? test = null)
+    public Task StartAsync((Guid ImageId, bool Failure, int Index)? test = null)
     {
         if (!Allowed("Start")) return Task.CompletedTask;
         var foreground = Project.Execution.InputMode == Actions.InputMode.Foreground
@@ -388,17 +388,16 @@ internal sealed class MainViewModel : ViewModelBase
             Log("다른 VisionFlow 창에서 활성 입력을 사용 중입니다. 해당 작업을 중지한 후 다시 시작하세요.");
             return Task.CompletedTask;
         }
-        var row = Selected;
         preparing = true;
         stopRequested = false;
         status = "시작 준비 중";
         Changed();
         Log(test == null ? "실행을 준비합니다." : "실제 테스트를 시작합니다.");
-        running = RunAsync(row, test, foreground);
+        running = RunAsync(test, foreground);
         return running;
     }
 
-    private async Task RunAsync(ImageItemViewModel? row, ActionDefinition? test, EventWaitHandle? foreground)
+    private async Task RunAsync((Guid ImageId, bool Failure, int Index)? test, EventWaitHandle? foreground)
     {
         using var lease = foreground;
         await Task.Yield();
@@ -414,27 +413,7 @@ internal sealed class MainViewModel : ViewModelBase
         {
             plan = await Task.Run(() => Session!.CreateExecutionPlan(Target));
             if (stopRequested) return;
-            if (test != null)
-            {
-                // Resolve media paths in the execution copy. Keep other rules for waits and conditions.
-                var chosen = row!;
-                var rule = plan.Images.First(i => i.Id == chosen.Id);
-                var original = chosen.Steps;
-                int index = Array.FindIndex(original, s => ReferenceEquals(s, test));
-                var step = (chosen.Failure ? rule.Failure : rule.Success)![index];
-                plan = plan with
-                {
-                    CycleLimit = 1,
-                    TestImage = chosen.Id,
-                    ForegroundOnly = plan.Input == Actions.InputMode.Foreground,
-                    Images = plan.Images.Select(i => i.Id == chosen.Id ? i with
-                    {
-                        Success = chosen.Failure ? [] : [step],
-                        Failure = chosen.Failure ? [step] : [],
-                        OnMiss = chosen.Failure
-                    } : i).ToArray()
-                };
-            }
+            if (test != null) plan = plan with { Test = test };
             outputs.Clear();
             foreach (var rule in plan.Images) outputs[rule.Id] = rule.Output;
             foreach (var item in Items) item.Score = "";

@@ -85,6 +85,33 @@ public sealed class ExecutionTests : IDisposable
         Assert.Equal(17, Assert.IsType<KeyStep>(copy.Images[0].Success![0]).Modifiers![0]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ActionTest_SelectsOnlyRequestedBranchAndStep(bool failure)
+    {
+        var image = new ImageRule(Guid.NewGuid(), Success: [new HighlightStep(), new DelayStep(42)],
+            Failure: [new ControlStep(Control.Stop), new DelayStep(87)]);
+        var plan = Plan(image) with { Test = (image.Id, failure, 1), ForegroundOnly = true };
+        var snapshot = plan.Snapshot();
+        var selected = snapshot.Images.Single();
+        Assert.Equal(1, snapshot.CycleLimit);
+        Assert.False(snapshot.ForegroundOnly);
+        Assert.Equal(failure, selected.OnMiss);
+        Assert.Empty((failure ? selected.Success : selected.Failure)!);
+        Assert.Equal(new DelayStep(failure ? 87 : 42), Assert.Single((failure ? selected.Failure : selected.Success)!));
+        Assert.Equal(2, image.Success!.Length);
+        Assert.Equal(2, image.Failure!.Length);
+    }
+
+    [Fact]
+    public void MissingTestStep_NeverFallsBackToFullSequence()
+    {
+        var image = ImageRule.ForRegistration(null, null);
+        var plan = Plan(image) with { Test = (image.Id, false, -1) };
+        Assert.Throws<InvalidOperationException>(() => plan.Snapshot());
+    }
+
     [Fact]
     public void DuplicateImageId_RejectsRun()
     {

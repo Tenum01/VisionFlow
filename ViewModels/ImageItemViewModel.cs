@@ -22,10 +22,8 @@ internal sealed class ImageItemViewModel : ViewModelBase
     public int ChildCount => Children.Count;
     public ImageSource? Picture { get; internal set; }
     public bool Missing => Image != null && Picture == null;
-    public int IntervalMs => Group?.Rule.IntervalMs ??
-        (Image!.Rule.InheritInterval && Parent != null ? Parent.IntervalMs : Image.Rule.IntervalMs);
-    public double Threshold => Group?.Rule.Threshold ??
-        (Image!.Rule.InheritThreshold && Parent != null ? Parent.Threshold : Image.Rule.Threshold);
+    public int IntervalMs => Group?.Rule.IntervalMs ?? Image!.Rule.EffectiveInterval(Parent?.Group?.Rule);
+    public double Threshold => Group?.Rule.Threshold ?? Image!.Rule.EffectiveThreshold(Parent?.Group?.Rule);
     public string Conditions => $"{IntervalMs} ms  ·  {Threshold * 100:0.##}%";
     public string Region => Image?.Rule.Region is { } r ? $"{r.X}, {r.Y} · {r.Width} × {r.Height}" : "대상 창 전체";
     public bool Failure { get; set; }

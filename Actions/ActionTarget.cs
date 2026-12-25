@@ -66,9 +66,7 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
         if (input) Check();
     }
 
-    public async Task RefreshAsync() => await TryRefreshAsync(null);
-
-    public async Task<bool> TryRefreshAsync(TimeSpan? deadline)
+    public async Task RefreshAsync()
     {
         while (true)
         {
@@ -76,11 +74,7 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
             interval = context.Interval;
             refresh = true;
             CaptureResult result;
-            var left = deadline - context.Elapsed;
-            if (left <= TimeSpan.Zero) return false;
-            var timeout = left is TimeSpan limit && limit < TimeSpan.FromSeconds(1)
-                ? limit : TimeSpan.FromSeconds(1);
-            try { result = await session.GetNextFrameAsync(timeout, interval); }
+            try { result = await session.GetNextFrameAsync(TimeSpan.FromSeconds(1), interval); }
             catch (OperationCanceledException) when (interval.IsCancellationRequested) { continue; }
             if (result.Frame != null)
             {
@@ -93,14 +87,11 @@ internal sealed class ActionTarget(ExecutionPlan plan, PlannedAction action, Exe
                     !session.IsCurrent(frame))
                     throw new InvalidOperationException("대상 창이나 크기가 변경되었습니다.");
                 refresh = false;
-                return true;
+                return;
             }
-            if (result.Status == CaptureStatus.TimedOut && deadline <= context.Elapsed) return false;
             if (result.Status is CaptureStatus.TargetClosed or CaptureStatus.Stopped)
                 throw new InvalidOperationException($"액션 캡처 실패: {result.Status}");
-            var remaining = (deadline - context.Elapsed)?.TotalMilliseconds ?? 100;
-            if (remaining <= 0) return false;
-            await DelayAsync((int)Math.Ceiling(Math.Min(100, remaining)));
+            await DelayAsync(100);
         }
     }
 
