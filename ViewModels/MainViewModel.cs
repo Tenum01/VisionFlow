@@ -442,9 +442,10 @@ internal sealed class MainViewModel : ViewModelBase
             if (result.Error is RecognitionException error)
                 throw new InvalidOperationException($"인식 오류 · {Name(error.ImageId)} · {error.Message}", error);
             if (result.Error != null) throw new InvalidOperationException("실행 오류 · " + result.Error.Message, result.Error);
+            if (result.Reason == EndReason.TargetClosed) Target = null;
             Log(result.Reason switch
             {
-                EndReason.TargetClosed => "대상 창이 닫혀 중지했습니다.",
+                EndReason.TargetClosed => "대상 창이 닫혀 중지했습니다. 창을 다시 선택하세요.",
                 EndReason.NoEnabledImages => "활성 이미지가 없어 중지했습니다.",
                 EndReason.Completed when test != null && cancelled => "조건 또는 포커스 변경으로 테스트를 취소했습니다.",
                 EndReason.Completed when test != null && !attempted => "조건이 일치하지 않아 테스트 액션을 실행하지 않았습니다.",
@@ -463,7 +464,12 @@ internal sealed class MainViewModel : ViewModelBase
             preparing = false;
             stopRequested = false;
             status = engine.State == EngineState.Faulted ? "오류 종료" : "대기 중";
-            foreach (var item in Items) item.Runtime(null, null);
+            lock (scores) scores.Clear();
+            foreach (var item in Items)
+            {
+                item.Score = "";
+                item.Runtime(null, null);
+            }
             Changed();
         }
     }
@@ -531,16 +537,22 @@ internal sealed class MainViewModel : ViewModelBase
             }
             return;
         }
+        bool waiting = engine.WaitingForWindow;
         lock (scores)
         {
-            foreach (var (id, score) in scores) byId[id].Score = score.HasValue ? $"{score * 100:0.#}%" : "—";
+            if (!waiting)
+                foreach (var (id, score) in scores) byId[id].Score = score.HasValue ? $"{score * 100:0.#}%" : "—";
             scores.Clear();
         }
         var context = engine.Context;
         var active = engine.ActiveImage;
-        foreach (var item in Items) item.Runtime(context, active);
+        foreach (var item in Items)
+        {
+            if (waiting) item.Score = "";
+            item.Runtime(context, active);
+        }
         var label = stopRequested ? "중지 중" : preparing ? "시작 준비 중" : Paused ? "일시정지" :
-            engine.WaitingForWindow ? (Target?.IsMinimized == true ? "복원 대기" : "활성화 대기") :
+            waiting ? (Target?.IsMinimized == true ? "복원 대기" : "활성화 대기") :
             engine.State switch
             {
                 EngineState.Starting => "시작 중", EngineState.Running => "실행 중",
