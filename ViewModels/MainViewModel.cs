@@ -30,7 +30,7 @@ internal sealed class MainViewModel : ViewModelBase
     private bool stopRequested, preparing, dirty, busy, modal, closing, logExpanded;
     private ImageItemViewModel? selected;
     private string status = "대기 중";
-    private string last = "작업을 열거나 새 작업을 만들어 주세요.";
+    private string last = "실행 기록이 여기에 표시됩니다.";
     private string time = "";
     private HotkeySettings keys = new AppSettings(1).Hotkeys;
     private int registered;
@@ -48,7 +48,9 @@ internal sealed class MainViewModel : ViewModelBase
     public bool CanConfigure => CanEdit && HasSelection;
     public string AppTitle { get; } = $"VisionFlow v{typeof(MainViewModel).Assembly.GetName().Version!.ToString(3)}";
     public string Heading => Selected?.Group != null ? "그룹 설정" : "이미지 설정";
-    private string FolderName => Session == null ? "새 작업" : new DirectoryInfo(Session.Assets.Root).Name;
+    private string FolderName => Session == null ? "열린 작업 없음" : new DirectoryInfo(Session.Assets.Root).Name;
+    public string ImageListHint => Session == null ? "새 작업을 만들거나 작업 폴더를 여세요."
+        : Target == null ? "창을 선택하거나 이미지 파일을 추가하세요." : "‘+ 이미지’로 찾을 영역을 캡처하세요.";
     public string ProjectName => FolderName + (dirty ? "  •" : "");
     public string TargetName => Target?.Title ?? (Session?.Project.Target == null ? "창 선택" : "창 다시 선택");
     public int ScanIntervalMs => Session?.Project.Execution.ScanIntervalMs ?? 100;
@@ -446,7 +448,7 @@ internal sealed class MainViewModel : ViewModelBase
                 EndReason.NoEnabledImages => "활성 이미지가 없어 중지했습니다.",
                 EndReason.Completed when test != null && cancelled => "조건 또는 포커스 변경으로 테스트를 취소했습니다.",
                 EndReason.Completed when test != null && !attempted => "조건이 일치하지 않아 테스트 액션을 실행하지 않았습니다.",
-                EndReason.Completed when test != null => "실제 테스트를 마쳤습니다.",
+                EndReason.Completed when test != null => "테스트 실행을 마쳤습니다. 대상 창에서 결과를 확인하세요.",
                 EndReason.Completed => "실행을 마쳤습니다.",
                 _ => "실행을 중지했습니다."
             });

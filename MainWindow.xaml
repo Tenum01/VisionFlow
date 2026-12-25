@@ -100,7 +100,7 @@
                     </StackPanel>
                 </Button>
                 <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Margin="17,0,8,0" Text="입력"/>
-                <Button Command="{Binding Command}" x:Name="InputButton" CommandParameter="Input" AutomationProperties.Name="입력 방식">
+                <Button Command="{Binding Command}" x:Name="InputButton" CommandParameter="Input" AutomationProperties.Name="입력 방식" ToolTip="비활성 입력은 커서를 옮기지 않습니다. 대상 앱에 따라 반응하지 않을 수 있습니다.">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding InputMode}"/>
                         <ContentControl Style="{StaticResource Icon}" Width="14" Height="14" Margin="10,0,0,0" Content="{StaticResource IconDown}"/>
@@ -255,7 +255,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource Muted}"
-                        Text="등록된 이미지가 없습니다.">
+                        Text="{Binding ImageListHint}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -306,7 +306,7 @@
                             <Border BorderBrush="{DynamicResource Primary}" BorderThickness="0,0,0,3">
                                 <TextBlock Text="{Binding Heading}" Style="{StaticResource Heading}" Margin="2,0"/>
                             </Border>
-                            <Button AutomationProperties.Name="인식 테스트" Style="{StaticResource Flat}" Command="{Binding Command}" CommandParameter="Match" FontSize="16" Margin="14,0,0,0">
+                            <Button AutomationProperties.Name="인식 테스트" ToolTip="액션 실행 없이 이미지 인식 결과만 확인합니다." Style="{StaticResource Flat}" Command="{Binding Command}" CommandParameter="Match" FontSize="16" Margin="14,0,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock VerticalAlignment="Center" Text="인식 테스트"/>
                                 </StackPanel>
@@ -461,10 +461,10 @@
                         <TextBlock Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource Muted}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="이미지를 선택하면 세부 액션을 볼 수 있습니다."/>
+                                    <Setter Property="Text" Value="이미지를 선택하면 실행 순서가 표시됩니다."/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasImage}" Value="True">
-                                            <Setter Property="Text" Value="등록된 액션이 없습니다."/>
+                                            <Setter Property="Text" Value="‘액션 추가’로 실행할 동작을 선택하세요."/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding ElementName=ActionList, Path=HasItems}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -496,10 +496,10 @@
                                     <TextBlock VerticalAlignment="Center" Text="수정"/>
                                 </StackPanel>
                             </Button>
-                            <Button AutomationProperties.Name="테스트" Command="{Binding Command}" x:Name="TestButton" CommandParameter="Test" DockPanel.Dock="Right" Margin="0,0,8,0">
+                            <Button AutomationProperties.Name="실제 테스트" ToolTip="선택한 액션 하나를 대상 창에서 실제로 실행합니다." Command="{Binding Command}" x:Name="TestButton" CommandParameter="Test" DockPanel.Dock="Right" Margin="0,0,8,0">
                                 <StackPanel Orientation="Horizontal">
                                     <ContentControl Style="{StaticResource Icon}" Width="17" Height="17" Margin="0,0,6,0" Content="{StaticResource IconPlay}"/>
-                                    <TextBlock VerticalAlignment="Center" Text="테스트"/>
+                                    <TextBlock VerticalAlignment="Center" Text="실제 테스트"/>
                                 </StackPanel>
                             </Button>
                         </DockPanel>
